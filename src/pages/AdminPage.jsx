@@ -1,17 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Header from '../components/Header';
 import AdminLoginModal from '../components/AdminLoginModal';
-import AdminConfigModal, { normalizeSessions } from '../components/AdminConfigModal';
+import AdminConfigModal, { normalizeSessions, getSessionEffectiveStatus } from '../components/AdminConfigModal';
 import AdminViewBookingsModal from '../components/AdminViewBookingsModal';
 import AdminEditBookingModal from '../components/AdminEditBookingModal';
+import { WEEKDAY_OPTIONS, MONTH_NAMES, formatDateKey, mergeSessionsForDate } from '../utils/sessionUtils';
 import { fetchAdminDataFromBackend, postToBackend, broadcastLiveSync, subscribeLiveSync } from '../services/api';
-import { Plus } from 'lucide-react';
+import { Plus, Repeat, CheckCircle2, X } from 'lucide-react';
 
-function formatDateKey(year, month, day) {
-  const m = month < 10 ? '0' + month : month;
-  const d = day < 10 ? '0' + day : day;
-  return `${year}-${m}-${d}`;
-}
+const STATE_LABELS = {
+  CR: 'Chain/Retail',
+  UP: 'Uttar Pradesh',
+  GA: 'Goa',
+  DL: 'Delhi',
+  UT: 'Uttarakhand',
+  GJ: 'Gujarat'
+};
 
 export default function AdminPage() {
   const [isLoggedIn, setIsLoggedIn] = useState(() => {
@@ -29,13 +33,25 @@ export default function AdminPage() {
   });
 
   // Modal States
-  const [configModalDate, setConfigModalDate] = useState(null);
+  // configModal: null | { mode: 'single', dateStr } | { mode: 'weekly', initialWeekday }
+  const [configModal, setConfigModal] = useState(null);
   const [viewBookingsDate, setViewBookingsDate] = useState(null);
   const [editBookingData, setEditBookingData] = useState(null);
+  const [toastMessage, setToastMessage] = useState(null);
+
+  const isSavingRef = useRef(false);
+  const toastTimerRef = useRef(null);
+
+  const showToast = (msg) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 5500);
+  };
 
   const loadData = async () => {
+    if (isSavingRef.current) return;
     const data = await fetchAdminDataFromBackend();
-    if (data) {
+    if (data && !isSavingRef.current) {
       const sConfigs = data.sessionConfigs || {};
       const sBookings = data.bookings || {};
       setAdminSessionConfigs(sConfigs);
@@ -45,27 +61,13 @@ export default function AdminPage() {
     }
   };
 
-  const handleClearAllData = async () => {
-    if (!window.confirm('⚠️ Are you sure you want to clear ALL test session titles and bookings across ALL states to start fresh?')) return;
-
-    setAdminSessionConfigs({});
-    setAdminBookings({});
-    localStorage.removeItem('cpd_admin_session_configs');
-    localStorage.removeItem('cpd_admin_bookings');
-    localStorage.removeItem('cpd_booked_slots');
-
-    broadcastLiveSync({ action: 'data_cleared' });
-
-    await postToBackend({ action: 'clearAllData' });
-    loadData();
-  };
-
   useEffect(() => {
     document.title = 'CPD Admin';
     loadData();
 
     const interval = setInterval(loadData, 4000);
     const unsubscribe = subscribeLiveSync(() => {
+      if (isSavingRef.current) return;
       setAdminSessionConfigs(JSON.parse(localStorage.getItem('cpd_admin_session_configs') || '{}'));
       setAdminBookings(JSON.parse(localStorage.getItem('cpd_admin_bookings') || '{}'));
     });
@@ -73,6 +75,7 @@ export default function AdminPage() {
     return () => {
       clearInterval(interval);
       unsubscribe();
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     };
   }, []);
 
@@ -96,26 +99,108 @@ export default function AdminPage() {
       state: state
     };
 
-    setAdminSessionConfigs(prev => {
-      const next = { ...prev, [stKey]: newConfig, [dateStr]: newConfig };
-      localStorage.setItem('cpd_admin_session_configs', JSON.stringify(next));
-      return next;
-    });
+    isSavingRef.current = true;
+    try {
+      setAdminSessionConfigs(prev => {
+        const next = { ...prev, [stKey]: newConfig };
+        localStorage.setItem('cpd_admin_session_configs', JSON.stringify(next));
+        return next;
+      });
 
-    broadcastLiveSync({ action: 'config_saved', dateStr, config: newConfig });
+      broadcastLiveSync({ action: 'config_saved', dateStr, config: newConfig });
 
-    await postToBackend({
-      action: 'saveSessionConfig',
-      sessionDate: dateStr,
-      state: state,
-      sessions: JSON.stringify(sessions || []),
-      organiserName: organiserName,
-      sessionName: sessionName,
-      sessionTime: sessionTime,
-      tutorialLink: tutorialLink,
-      slotStatus: slotStatus,
-      teachersPresent: teachersPresent
-    });
+      await postToBackend({
+        action: 'saveSessionConfig',
+        sessionDate: dateStr,
+        state: state,
+        sessions: JSON.stringify(sessions || []),
+        organiserName: organiserName,
+        sessionName: sessionName,
+        sessionTime: sessionTime,
+        tutorialLink: tutorialLink,
+        slotStatus: slotStatus,
+        teachersPresent: teachersPresent
+      });
+    } finally {
+      isSavingRef.current = false;
+    }
+
+    loadData();
+  };
+
+  const handleSaveBulkConfigs = async (bulkData, onProgress) => {
+    const { targetDates, state, sessions, conflictMode, year: targetY, month: targetM, weekdays } = bulkData;
+    if (!Array.isArray(targetDates) || targetDates.length === 0) return;
+
+    isSavingRef.current = true;
+    try {
+      const preparedEntries = targetDates.map((dStr) => {
+        const stKey = `${state}_${dStr}`;
+        const existingCfg = adminSessionConfigs[stKey] || null;
+        const mergedSessions = mergeSessionsForDate(existingCfg, sessions, conflictMode, dStr);
+        const primary = mergedSessions[0] || {};
+        const configObj = {
+          sessions: mergedSessions,
+          organiserName: primary.organiserName || 'Surbhi Tyagi',
+          sessionName: primary.sessionName || 'CPD Session',
+          sessionTime: primary.sessionTime || '',
+          tutorialLink: primary.tutorialLink || '',
+          slotStatus: primary.slotStatus || 'SCHEDULE',
+          teachersPresent: primary.teachersPresent || '',
+          state: state
+        };
+        return { dateStr: dStr, stKey, configObj };
+      });
+
+      // Optimistic local state update across all target dates immediately
+      setAdminSessionConfigs(prev => {
+        const next = { ...prev };
+        preparedEntries.forEach(({ stKey, configObj }) => {
+          next[stKey] = configObj;
+        });
+        localStorage.setItem('cpd_admin_session_configs', JSON.stringify(next));
+        return next;
+      });
+
+      broadcastLiveSync({ action: 'bulk_config_saved', state, count: preparedEntries.length });
+
+      // Persist sequentially to Google Apps Script to avoid spreadsheet row-write collisions
+      for (let i = 0; i < preparedEntries.length; i++) {
+        const { dateStr, configObj } = preparedEntries[i];
+        if (onProgress) onProgress(i + 1, preparedEntries.length);
+
+        await postToBackend({
+          action: 'saveSessionConfig',
+          sessionDate: dateStr,
+          state: state,
+          sessions: JSON.stringify(configObj.sessions),
+          organiserName: configObj.organiserName,
+          sessionName: configObj.sessionName,
+          sessionTime: configObj.sessionTime,
+          tutorialLink: configObj.tutorialLink,
+          slotStatus: configObj.slotStatus,
+          teachersPresent: configObj.teachersPresent
+        });
+      }
+
+      // Navigate calendar to the target month if user scheduled into another month
+      if (targetY !== currentDate.getFullYear() || targetM !== currentDate.getMonth()) {
+        setCurrentDate(new Date(targetY, targetM, 1));
+      }
+
+      const dayNames = (weekdays || [])
+        .slice()
+        .sort((a, b) => a - b)
+        .map(w => WEEKDAY_OPTIONS[w]?.short)
+        .filter(Boolean)
+        .join(', ');
+      const titleLabel = sessions[0]?.sessionName?.trim() || 'CPD Session';
+      showToast(
+        `Scheduled "${titleLabel}" across ${preparedEntries.length} date${preparedEntries.length === 1 ? '' : 's'} (Every ${dayNames} in ${MONTH_NAMES[targetM]} ${targetY}) for ${STATE_LABELS[state] || state}.`
+      );
+    } finally {
+      isSavingRef.current = false;
+    }
 
     loadData();
   };
@@ -137,24 +222,31 @@ export default function AdminPage() {
       state: currentAdminState
     };
 
-    setAdminSessionConfigs(prev => {
-      const next = { ...prev, [stKey]: updatedConfig, [dateStr]: updatedConfig };
-      localStorage.setItem('cpd_admin_session_configs', JSON.stringify(next));
-      return next;
-    });
+    isSavingRef.current = true;
+    try {
+      setAdminSessionConfigs(prev => {
+        const next = { ...prev, [stKey]: updatedConfig };
+        localStorage.setItem('cpd_admin_session_configs', JSON.stringify(next));
+        return next;
+      });
 
-    broadcastLiveSync({ action: 'config_saved', dateStr, config: updatedConfig });
+      broadcastLiveSync({ action: 'config_saved', dateStr, config: updatedConfig });
 
-    await postToBackend({
-      action: 'saveSessionConfig',
-      sessionDate: dateStr,
-      state: currentAdminState,
-      sessionName: updatedConfig.sessionName,
-      sessionTime: updatedConfig.sessionTime,
-      tutorialLink: updatedConfig.tutorialLink,
-      slotStatus: updatedConfig.slotStatus,
-      teachersPresent: teachersPresentVal
-    });
+      await postToBackend({
+        action: 'saveSessionConfig',
+        sessionDate: dateStr,
+        state: currentAdminState,
+        sessions: JSON.stringify(updatedSessions),
+        organiserName: updatedConfig.organiserName || updatedSessions[0]?.organiserName || 'Surbhi Tyagi',
+        sessionName: updatedConfig.sessionName,
+        sessionTime: updatedConfig.sessionTime,
+        tutorialLink: updatedConfig.tutorialLink,
+        slotStatus: updatedConfig.slotStatus,
+        teachersPresent: teachersPresentVal
+      });
+    } finally {
+      isSavingRef.current = false;
+    }
 
     loadData();
   };
@@ -216,14 +308,12 @@ export default function AdminPage() {
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();
 
-  const monthNames = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
-  ];
-
   const firstDayIndex = new Date(year, month, 1).getDay();
   const totalDays = new Date(year, month + 1, 0).getDate();
   const prevMonthTotalDays = new Date(year, month, 0).getDate();
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
   const prevMonthDays = [];
   for (let i = firstDayIndex - 1; i >= 0; i--) {
@@ -232,7 +322,10 @@ export default function AdminPage() {
 
   const currentMonthDays = [];
   for (let day = 1; day <= totalDays; day++) {
+    const cellDate = new Date(year, month, day);
+    cellDate.setHours(0, 0, 0, 0);
     const dateStr = formatDateKey(year, month + 1, day);
+    const isToday = cellDate.getTime() === today.getTime();
 
     const stKey = currentAdminState + '_' + dateStr;
     const config = adminSessionConfigs[stKey] || {};
@@ -243,6 +336,7 @@ export default function AdminPage() {
     currentMonthDays.push({
       day,
       dateStr,
+      isToday,
       config,
       bookingsList,
       totalTeachers
@@ -257,6 +351,7 @@ export default function AdminPage() {
   }
 
   const getExistingConfigForModal = (dateStr) => {
+    if (!dateStr) return null;
     return adminSessionConfigs[currentAdminState + '_' + dateStr] || null;
   };
 
@@ -320,20 +415,38 @@ export default function AdminPage() {
         {/* Toolbar */}
         <div className="calendar-toolbar">
           <div className="current-month-display">
-            <h2 className="month-title">{monthNames[month]} {year}</h2>
+            <h2 className="month-title">{MONTH_NAMES[month]} {year}</h2>
             <div className="nav-buttons">
-              <button className="btn-nav" onClick={() => setCurrentDate(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}>&lt;</button>
+              <button className="btn-nav" onClick={() => setCurrentDate(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))} title="Previous Month">&lt;</button>
               <button className="btn-today" onClick={() => setCurrentDate(new Date())}>Today</button>
-              <button className="btn-nav" onClick={() => setCurrentDate(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}>&gt;</button>
+              <button className="btn-nav" onClick={() => setCurrentDate(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))} title="Next Month">&gt;</button>
             </div>
           </div>
+
+          <button
+            type="button"
+            className="btn-weekly-schedule"
+            onClick={() => setConfigModal({ mode: 'weekly', initialWeekday: null })}
+            title="Schedule a recurring CPD session for a specific weekday across the entire month"
+          >
+            <Repeat size={16} />
+            <span>Schedule Weekly CPD</span>
+          </button>
         </div>
 
         {/* Calendar Grid */}
         <div className="calendar-container">
           <div className="calendar-weekdays">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(d => (
-              <div key={d} className="weekday">{d}</div>
+            {WEEKDAY_OPTIONS.map(wd => (
+              <div
+                key={wd.short}
+                className="weekday clickable-weekday"
+                title={`Click to schedule every ${wd.full} in ${MONTH_NAMES[month]} ${year}`}
+                onClick={() => setConfigModal({ mode: 'weekly', initialWeekday: wd.value })}
+              >
+                <span>{wd.short}</span>
+                <Repeat size={11} className="weekday-repeat-hint" />
+              </div>
             ))}
           </div>
 
@@ -350,14 +463,14 @@ export default function AdminPage() {
               const normSessions = normalizeSessions(item.config);
 
               return (
-                <div key={`day-${item.day}`} className="day-cell">
+                <div key={`day-${item.day}`} className={`day-cell ${item.isToday ? 'is-today' : ''}`}>
                   <div className="day-header">
                     <span className="day-number">{item.day}</span>
                     <button
                       type="button"
                       className="btn-add-session"
                       title="Setup CPD Session for this date"
-                      onClick={() => setConfigModalDate(item.dateStr)}
+                      onClick={() => setConfigModal({ mode: 'single', dateStr: item.dateStr })}
                     >
                       <Plus size={14} />
                     </button>
@@ -374,7 +487,7 @@ export default function AdminPage() {
                             key={sess.id || sIdx}
                             className="session-title-badge"
                             title={`${sess.sessionName}${sess.sessionTime ? ` (${sess.sessionTime})` : ''} - ${isEnded ? 'Ended' : effStatus}`}
-                            onClick={() => setConfigModalDate(item.dateStr)}
+                            onClick={() => setConfigModal({ mode: 'single', dateStr: item.dateStr })}
                             style={{
                               display: 'flex', flexDirection: 'column', gap: '0.15rem',
                               borderLeft: isEnded ? '3px solid #64748B' : effStatus === 'SLOT_FULL' ? '3px solid #DC2626' : effStatus === 'FILLING_FAST' ? '3px solid #D97706' : '3px solid #E52E06',
@@ -402,7 +515,7 @@ export default function AdminPage() {
                       {/* Quick inline + button to add more sessions */}
                       <button
                         type="button"
-                        onClick={() => setConfigModalDate(item.dateStr)}
+                        onClick={() => setConfigModal({ mode: 'single', dateStr: item.dateStr })}
                         style={{
                           background: '#FFF1F0', border: '1px dashed #FFC4BC', color: '#E52E06',
                           fontSize: '0.68rem', fontWeight: 800, padding: '0.2rem 0.4rem', borderRadius: '4px',
@@ -440,15 +553,37 @@ export default function AdminPage() {
         </div>
       </main>
 
-      {/* Admin Config Modal */}
-      {configModalDate && (
+      {/* Success Toast */}
+      {toastMessage && (
+        <div className="admin-toast" role="status">
+          <CheckCircle2 size={20} color="#10B981" style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1, lineHeight: 1.4 }}>{toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            style={{ background: 'transparent', border: 'none', color: '#94A3B8', cursor: 'pointer', padding: '0.15rem', display: 'flex' }}
+            title="Dismiss"
+          >
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* Admin Config Modal (Single Date & Weekly Recurring) */}
+      {configModal && (
         <AdminConfigModal
-          isOpen={Boolean(configModalDate)}
-          dateStr={configModalDate}
+          isOpen={Boolean(configModal)}
+          mode={configModal.mode}
+          dateStr={configModal.dateStr || null}
+          initialYear={year}
+          initialMonth={month}
+          initialWeekday={configModal.initialWeekday ?? null}
           currentAdminState={currentAdminState}
-          existingConfig={getExistingConfigForModal(configModalDate)}
-          onClose={() => setConfigModalDate(null)}
+          existingConfig={getExistingConfigForModal(configModal.dateStr)}
+          allSessionConfigs={adminSessionConfigs}
+          onClose={() => setConfigModal(null)}
           onSave={handleSaveConfig}
+          onSaveBulk={handleSaveBulkConfigs}
         />
       )}
 

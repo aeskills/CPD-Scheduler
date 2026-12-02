@@ -776,3 +776,150 @@ main {
   box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2);
   text-align: center;
 }
+
+/* Weekly Recurring Scheduler Controls */
+.btn-weekly-schedule {
+  background: linear-gradient(135deg, #E52E06 0%, #FF471F 100%);
+  color: #FFFFFF;
+  border: none;
+  padding: 0.6rem 1.25rem;
+  border-radius: 50px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  box-shadow: 0 4px 14px rgba(229, 46, 6, 0.3);
+  transition: all 0.2s ease;
+}
+
+.btn-weekly-schedule:hover {
+  background: linear-gradient(135deg, #CC2500 0%, #E52E06 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(229, 46, 6, 0.42);
+}
+
+.weekday.clickable-weekday {
+  cursor: pointer;
+  transition: all 0.18s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  border-radius: 6px;
+  user-select: none;
+}
+
+.weekday.clickable-weekday:hover {
+  background: #FFF1F0;
+  color: var(--cpd-red);
+}
+
+.weekday-repeat-hint {
+  font-size: 0.68rem;
+  opacity: 0.55;
+  transition: opacity 0.18s ease;
+}
+
+.weekday.clickable-weekday:hover .weekday-repeat-hint {
+  opacity: 1;
+}
+
+.weekday-pill-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.weekday-pill-btn {
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  color: #334155;
+  padding: 0.55rem 0.25rem;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.16s ease;
+  text-align: center;
+}
+
+.weekday-pill-btn:hover {
+  border-color: #E52E06;
+  background: #FFF1F0;
+  color: #E52E06;
+}
+
+.weekday-pill-btn.active {
+  background: linear-gradient(135deg, #E52E06 0%, #FF471F 100%);
+  border-color: #E52E06;
+  color: #FFFFFF;
+  box-shadow: 0 3px 10px rgba(229, 46, 6, 0.28);
+  transform: translateY(-1px);
+}
+
+.recurring-date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.65rem;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1.5px solid #B2DFDB;
+  background: #E6F9F6;
+  color: #00695C;
+  transition: all 0.15s ease;
+}
+
+.recurring-date-chip:hover {
+  filter: brightness(0.96);
+}
+
+.recurring-date-chip.has-existing {
+  border-color: #FDE68A;
+  background: #FFFBEB;
+  color: #B45309;
+}
+
+.recurring-date-chip.excluded {
+  border-color: #CBD5E1;
+  background: #F1F5F9;
+  color: #94A3B8;
+  text-decoration: line-through;
+  opacity: 0.75;
+}
+
+.admin-toast {
+  position: fixed;
+  bottom: 1.5rem;
+  right: 1.5rem;
+  z-index: 1500;
+  background: #0F172A;
+  color: #FFFFFF;
+  border: 1px solid #334155;
+  border-left: 4px solid #10B981;
+  border-radius: 12px;
+  padding: 0.9rem 1.2rem;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 440px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  animation: toastSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes toastSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

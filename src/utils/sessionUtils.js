@@ -160,3 +160,112 @@ export function getSessionEffectiveStatus(dateStr, session) {
   }
   return session.slotStatus || 'SCHEDULE';
 }
+
+export const WEEKDAY_OPTIONS = [
+  { value: 0, short: 'Sun', full: 'Sunday' },
+  { value: 1, short: 'Mon', full: 'Monday' },
+  { value: 2, short: 'Tue', full: 'Tuesday' },
+  { value: 3, short: 'Wed', full: 'Wednesday' },
+  { value: 4, short: 'Thu', full: 'Thursday' },
+  { value: 5, short: 'Fri', full: 'Friday' },
+  { value: 6, short: 'Sat', full: 'Saturday' }
+];
+
+export const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+export function formatDateKey(year, month1Based, day) {
+  const m = month1Based < 10 ? '0' + month1Based : '' + month1Based;
+  const d = day < 10 ? '0' + day : '' + day;
+  return `${year}-${m}-${d}`;
+}
+
+/**
+ * Returns all dates in a given (year, monthIndex 0-11) matching selected weekdays (0=Sun..6=Sat).
+ */
+export function getDatesForWeekdaysInMonth(year, monthIndex, weekdays = [], { skipPast = false } = {}) {
+  if (!Array.isArray(weekdays) || weekdays.length === 0) return [];
+
+  const totalDays = new Date(year, monthIndex + 1, 0).getDate();
+  const now = new Date();
+  const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const shortMonth = MONTH_NAMES[monthIndex].slice(0, 3);
+  const results = [];
+
+  for (let day = 1; day <= totalDays; day++) {
+    const cellDate = new Date(year, monthIndex, day);
+    const weekday = cellDate.getDay();
+    if (!weekdays.includes(weekday)) continue;
+
+    const isPast = cellDate < todayZero;
+    if (skipPast && isPast) continue;
+
+    const dateStr = formatDateKey(year, monthIndex + 1, day);
+    const shortWeekday = WEEKDAY_OPTIONS[weekday].short;
+
+    results.push({
+      dateStr,
+      day,
+      weekday,
+      isPast,
+      shortLabel: `${shortWeekday}, ${shortMonth} ${day}`
+    });
+  }
+
+  return results;
+}
+
+/**
+ * Merges incoming sessions onto an existing date's session config.
+ * - mode === 'replace': replaces all sessions on that date with clones of incomingSessions.
+ * - mode === 'append': keeps other existing sessions on that date and updates/appends incomingSessions
+ *   without creating duplicates (matched by sessionName + sessionTime + organiserName).
+ */
+export function mergeSessionsForDate(existingConfig, incomingSessions, mode = 'append', dateStr = '') {
+  const cleanIncoming = (incomingSessions || []).map((s, idx) => ({
+    id: `s_${dateStr || 'd'}_${idx}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    organiserName: (s.organiserName || '').trim() || 'Surbhi Tyagi',
+    sessionName: (s.sessionName || '').trim() || 'CPD Session',
+    sessionTime: (s.sessionTime || '').trim(),
+    tutorialLink: (s.tutorialLink || '').trim(),
+    slotStatus: s.slotStatus || 'SCHEDULE',
+    teachersPresent: s.teachersPresent || ''
+  }));
+
+  if (mode === 'replace') {
+    return cleanIncoming;
+  }
+
+  const existing = normalizeSessions(existingConfig);
+  if (existing.length === 0) {
+    return cleanIncoming;
+  }
+
+  const merged = existing.map(s => ({ ...s }));
+  const makeSignature = (s) => [
+    (s.organiserName || '').trim().toLowerCase(),
+    (s.sessionName || '').trim().toLowerCase(),
+    (s.sessionTime || '').trim().toLowerCase()
+  ].join('||');
+
+  cleanIncoming.forEach(ns => {
+    const sig = makeSignature(ns);
+    const existingIdx = merged.findIndex(es => makeSignature(es) === sig);
+    if (existingIdx >= 0) {
+      merged[existingIdx] = {
+        ...merged[existingIdx],
+        organiserName: ns.organiserName,
+        sessionName: ns.sessionName,
+        sessionTime: ns.sessionTime,
+        tutorialLink: ns.tutorialLink,
+        slotStatus: ns.slotStatus
+      };
+    } else {
+      merged.push(ns);
+    }
+  });
+
+  return merged;
+}
