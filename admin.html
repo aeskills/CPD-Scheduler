@@ -761,6 +761,153 @@
     .error-text.visible {
       display: block;
     }
+
+    /* Weekly Recurring Scheduler Controls */
+    .btn-weekly-schedule {
+      background: linear-gradient(135deg, #E52E06 0%, #FF471F 100%);
+      color: #FFFFFF;
+      border: none;
+      padding: 0.6rem 1.25rem;
+      border-radius: 50px;
+      font-size: 0.88rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      box-shadow: 0 4px 14px rgba(229, 46, 6, 0.3);
+      transition: all 0.2s ease;
+    }
+
+    .btn-weekly-schedule:hover {
+      background: linear-gradient(135deg, #CC2500 0%, #E52E06 100%);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(229, 46, 6, 0.42);
+    }
+
+    .weekday.clickable-weekday {
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+      border-radius: 6px;
+      user-select: none;
+    }
+
+    .weekday.clickable-weekday:hover {
+      background: #FFF1F0;
+      color: var(--cpd-red);
+    }
+
+    .weekday-repeat-hint {
+      font-size: 0.72rem;
+      opacity: 0.55;
+      transition: opacity 0.18s ease;
+    }
+
+    .weekday.clickable-weekday:hover .weekday-repeat-hint {
+      opacity: 1;
+    }
+
+    .weekday-pill-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 0.4rem;
+    }
+
+    .weekday-pill-btn {
+      background: #FFFFFF;
+      border: 1.5px solid #CBD5E1;
+      color: #334155;
+      padding: 0.55rem 0.25rem;
+      border-radius: 10px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      text-align: center;
+    }
+
+    .weekday-pill-btn:hover {
+      border-color: #E52E06;
+      background: #FFF1F0;
+      color: #E52E06;
+    }
+
+    .weekday-pill-btn.active {
+      background: linear-gradient(135deg, #E52E06 0%, #FF471F 100%);
+      border-color: #E52E06;
+      color: #FFFFFF;
+      box-shadow: 0 3px 10px rgba(229, 46, 6, 0.28);
+      transform: translateY(-1px);
+    }
+
+    .recurring-date-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.32rem 0.65rem;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      border: 1.5px solid #B2DFDB;
+      background: #E6F9F6;
+      color: #00695C;
+      transition: all 0.15s ease;
+    }
+
+    .recurring-date-chip:hover {
+      filter: brightness(0.96);
+    }
+
+    .recurring-date-chip.has-existing {
+      border-color: #FDE68A;
+      background: #FFFBEB;
+      color: #B45309;
+    }
+
+    .recurring-date-chip.excluded {
+      border-color: #CBD5E1;
+      background: #F1F5F9;
+      color: #94A3B8;
+      text-decoration: line-through;
+      opacity: 0.75;
+    }
+
+    .admin-toast {
+      position: fixed;
+      bottom: 1.5rem;
+      right: 1.5rem;
+      z-index: 1500;
+      background: #0F172A;
+      color: #FFFFFF;
+      border: 1px solid #334155;
+      border-left: 4px solid #10B981;
+      border-radius: 12px;
+      padding: 0.9rem 1.2rem;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      max-width: 440px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      animation: toastSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes toastSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
   </style>
 </head>
 <body>
@@ -809,7 +956,7 @@
         <div class="hero-badge">Administrator Control Center</div>
         <h2 class="hero-title" style="margin-top: 0.4rem;">CPD Sessions & Booking Management</h2>
         <p class="hero-subtitle">
-          Click the <strong>Plus (+) button</strong> on any day to configure the Session Name and Tutorial Link. Click any date summary to view or edit SPOC details.
+          Click the <strong>Plus (+) button</strong> on any day to configure a single session, or use <strong>Schedule Weekly CPD</strong> (or click any weekday column header) to schedule a session for every matching weekday of the month.
         </p>
       </div>
         <div style="font-size: 0.82rem; color: var(--text-dim); text-align: right;" id="backendStatusIndicator">
@@ -862,18 +1009,28 @@
           <button class="btn-nav" id="btnNextMonth" title="Next Month">&gt;</button>
         </div>
       </div>
+
+      <button type="button" class="btn-weekly-schedule" id="btnScheduleWeekly" onclick="openWeeklyScheduleModal(null)" title="Schedule a recurring CPD session for a specific weekday across the entire month">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+          <polyline points="17 1 21 5 17 9"></polyline>
+          <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+          <polyline points="7 23 3 19 7 15"></polyline>
+          <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+        </svg>
+        <span>Schedule Weekly CPD</span>
+      </button>
     </div>
 
     <!-- Calendar Grid -->
     <div class="calendar-container">
       <div class="calendar-weekdays">
-        <div class="weekday">Sun</div>
-        <div class="weekday">Mon</div>
-        <div class="weekday">Tue</div>
-        <div class="weekday">Wed</div>
-        <div class="weekday">Thu</div>
-        <div class="weekday">Fri</div>
-        <div class="weekday">Sat</div>
+        <div class="weekday clickable-weekday" title="Click to schedule every Sunday of the displayed month" onclick="openWeeklyScheduleModal(0)"><span>Sun</span><span class="weekday-repeat-hint">↻</span></div>
+        <div class="weekday clickable-weekday" title="Click to schedule every Monday of the displayed month" onclick="openWeeklyScheduleModal(1)"><span>Mon</span><span class="weekday-repeat-hint">↻</span></div>
+        <div class="weekday clickable-weekday" title="Click to schedule every Tuesday of the displayed month" onclick="openWeeklyScheduleModal(2)"><span>Tue</span><span class="weekday-repeat-hint">↻</span></div>
+        <div class="weekday clickable-weekday" title="Click to schedule every Wednesday of the displayed month" onclick="openWeeklyScheduleModal(3)"><span>Wed</span><span class="weekday-repeat-hint">↻</span></div>
+        <div class="weekday clickable-weekday" title="Click to schedule every Thursday of the displayed month" onclick="openWeeklyScheduleModal(4)"><span>Thu</span><span class="weekday-repeat-hint">↻</span></div>
+        <div class="weekday clickable-weekday" title="Click to schedule every Friday of the displayed month" onclick="openWeeklyScheduleModal(5)"><span>Fri</span><span class="weekday-repeat-hint">↻</span></div>
+        <div class="weekday clickable-weekday" title="Click to schedule every Saturday of the displayed month" onclick="openWeeklyScheduleModal(6)"><span>Sat</span><span class="weekday-repeat-hint">↻</span></div>
       </div>
       <div class="calendar-days" id="adminCalendarDaysGrid">
         <!-- Rendered dynamically by JS -->
@@ -881,16 +1038,24 @@
     </div>
   </main>
 
-  <!-- Modal: Configure Date Session Name & Tutorial Link (Triggered by + Button) -->
+  <!-- Toast Notification Container -->
+  <div id="adminToastContainer"></div>
+
+  <!-- Modal: Configure Date Session Name & Tutorial Link (Triggered by + Button or Weekly Schedule) -->
   <div class="modal-overlay" id="configSessionModal">
-    <div class="modal-card">
+    <div class="modal-card" style="max-width: 660px;">
       <div class="modal-header">
-        <h3>
-          <svg width="20" height="20" fill="none" stroke="var(--teal-primary)" stroke-width="2" viewBox="0 0 24 24">
-            <path d="M12 4v16m8-8H4"/>
-          </svg>
-          Configure Session for <span id="configModalDateLabel">Date</span>
-        </h3>
+        <div>
+          <h3 id="configModalHeaderTitle">
+            <svg width="20" height="20" fill="none" stroke="var(--teal-primary)" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M12 4v16m8-8H4"/>
+            </svg>
+            <span id="configModalTitlePrefix">Configure Session for</span> <span id="configModalDateLabel" style="color: #E52E06;">Date</span>
+          </h3>
+          <div id="configModalSubtitle" style="font-size: 0.78rem; color: #64748B; margin-top: 0.15rem;">
+            Add single or multiple sessions with specific time slots for teachers.
+          </div>
+        </div>
         <button class="btn-close-modal" data-modal="configSessionModal">&times;</button>
       </div>
 
@@ -898,13 +1063,16 @@
         <form id="configSessionForm">
           <input type="hidden" id="configDateKey">
 
-          <div class="form-group" style="margin-bottom: 1.15rem;">
+          <div class="form-group" style="margin-bottom: 1rem;">
             <div style="font-size: 0.78rem; font-weight: 800; color: var(--cpd-red); text-transform: uppercase; margin-bottom: 0.35rem;">Target State (Auto-Selected)</div>
             <div id="displayConfigStateBadge" style="background: #FFF1F0; border: 1px solid #FFC4BC; color: var(--cpd-red); padding: 0.75rem 1rem; border-radius: 8px; font-weight: 800; font-size: 0.95rem; display: flex; align-items: center; gap: 0.5rem;">
               📍 Uttar Pradesh (UP)
             </div>
             <input type="hidden" id="selectConfigState" value="UP">
           </div>
+
+          <!-- Weekly Recurring Schedule Controls Container -->
+          <div id="weeklyRecurringCardContainer" style="margin-bottom: 1.25rem;"></div>
 
           <!-- Dynamic Sessions Container for Multiple Sessions -->
           <div id="adminSessionsListContainer" style="display: flex; flex-direction: column; gap: 1.25rem; margin-bottom: 1.25rem;">
@@ -1123,6 +1291,130 @@
 
     let currentAdminState = 'CR';
     let activeEditingSessions = [];
+    let isSavingToBackend = false;
+    let adminToastTimer = null;
+
+    const WEEKDAY_OPTIONS = [
+      { value: 0, short: 'Sun', full: 'Sunday' },
+      { value: 1, short: 'Mon', full: 'Monday' },
+      { value: 2, short: 'Tue', full: 'Tuesday' },
+      { value: 3, short: 'Wed', full: 'Wednesday' },
+      { value: 4, short: 'Thu', full: 'Thursday' },
+      { value: 5, short: 'Fri', full: 'Friday' },
+      { value: 6, short: 'Sat', full: 'Saturday' }
+    ];
+
+    const MONTH_NAMES = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    const STATE_DISPLAY_NAMES = {
+      CR: 'Chain/Retail',
+      UP: 'Uttar Pradesh',
+      GA: 'Goa',
+      DL: 'Delhi',
+      UT: 'Uttarakhand',
+      GJ: 'Gujarat'
+    };
+
+    let recurringState = {
+      isRecurring: false,
+      openedFromDate: null,
+      targetYear: new Date().getFullYear(),
+      targetMonth: new Date().getMonth(),
+      selectedWeekdays: [],
+      skipPastDates: true,
+      excludedDates: [],
+      conflictMode: 'append'
+    };
+
+    function showAdminToast(message) {
+      const container = document.getElementById('adminToastContainer');
+      if (!container) return;
+      container.innerHTML = `
+        <div class="admin-toast" role="status">
+          <span style="color: #10B981; font-size: 1.15rem; flex-shrink: 0;">✓</span>
+          <span style="flex: 1; line-height: 1.4;">${escapeHtml(message)}</span>
+          <button type="button" onclick="document.getElementById('adminToastContainer').innerHTML=''" style="background: transparent; border: none; color: #94A3B8; cursor: pointer; font-size: 1.1rem; padding: 0.1rem 0.25rem;" title="Dismiss">&times;</button>
+        </div>
+      `;
+      if (adminToastTimer) clearTimeout(adminToastTimer);
+      adminToastTimer = setTimeout(() => {
+        if (container) container.innerHTML = '';
+      }, 5500);
+    }
+
+    function getDatesForWeekdaysInMonth(year, monthIndex, weekdays, skipPast) {
+      if (!Array.isArray(weekdays) || weekdays.length === 0) return [];
+      const totalDays = new Date(year, monthIndex + 1, 0).getDate();
+      const now = new Date();
+      const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const shortMonth = MONTH_NAMES[monthIndex].slice(0, 3);
+      const results = [];
+
+      for (let day = 1; day <= totalDays; day++) {
+        const cellDate = new Date(year, monthIndex, day);
+        const weekday = cellDate.getDay();
+        if (!weekdays.includes(weekday)) continue;
+
+        const isPast = cellDate < todayZero;
+        if (skipPast && isPast) continue;
+
+        const dateStr = formatDateKey(year, monthIndex + 1, day);
+        results.push({
+          dateStr,
+          day,
+          weekday,
+          isPast,
+          shortLabel: `${WEEKDAY_OPTIONS[weekday].short}, ${shortMonth} ${day}`
+        });
+      }
+      return results;
+    }
+
+    function mergeSessionsForDate(existingConfig, incomingSessions, mode, dateStr) {
+      const cleanIncoming = (incomingSessions || []).map((s, idx) => ({
+        id: `s_${dateStr || 'd'}_${idx}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        organiserName: (s.organiserName || '').trim() || 'Surbhi Tyagi',
+        sessionName: (s.sessionName || '').trim() || 'CPD Session',
+        sessionTime: (s.sessionTime || '').trim(),
+        tutorialLink: (s.tutorialLink || '').trim(),
+        slotStatus: s.slotStatus || 'SCHEDULE',
+        teachersPresent: s.teachersPresent || ''
+      }));
+
+      if (mode === 'replace') return cleanIncoming;
+
+      const existing = normalizeSessions(existingConfig);
+      if (existing.length === 0) return cleanIncoming;
+
+      const merged = existing.map(s => ({ ...s }));
+      const makeSig = (s) => [
+        (s.organiserName || '').trim().toLowerCase(),
+        (s.sessionName || '').trim().toLowerCase(),
+        (s.sessionTime || '').trim().toLowerCase()
+      ].join('||');
+
+      cleanIncoming.forEach(ns => {
+        const sig = makeSig(ns);
+        const existingIdx = merged.findIndex(es => makeSig(es) === sig);
+        if (existingIdx >= 0) {
+          merged[existingIdx] = {
+            ...merged[existingIdx],
+            organiserName: ns.organiserName,
+            sessionName: ns.sessionName,
+            sessionTime: ns.sessionTime,
+            tutorialLink: ns.tutorialLink,
+            slotStatus: ns.slotStatus
+          };
+        } else {
+          merged.push(ns);
+        }
+      });
+
+      return merged;
+    }
 
     // Session Normalization & Auto-Expiration Utilities
     function isTimeRangeString(str) {
@@ -1350,25 +1642,25 @@
      * Fetch Admin Data & Bookings from Google Apps Script Web App
      */
     async function fetchAdminData() {
-      if (!APPS_SCRIPT_URL.trim()) return;
+      if (!APPS_SCRIPT_URL.trim() || isSavingToBackend) return;
 
       try {
         const response = await fetch(APPS_SCRIPT_URL + '?action=getAdminData', {
           method: 'GET'
         });
 
-        if (response.ok) {
+        if (response.ok && !isSavingToBackend) {
           const result = await response.json();
           if (result && result.status === 'success') {
             const currentHash = JSON.stringify(result);
             if (currentHash !== lastAdminDataHash) {
               lastAdminDataHash = currentHash;
               if (result.sessionConfigs) {
-                adminSessionConfigs = Object.assign({}, adminSessionConfigs, result.sessionConfigs);
+                adminSessionConfigs = Object.assign({}, result.sessionConfigs);
                 localStorage.setItem('cpd_admin_session_configs', JSON.stringify(adminSessionConfigs));
               }
               if (result.bookings) {
-                adminBookings = Object.assign({}, adminBookings, result.bookings);
+                adminBookings = Object.assign({}, result.bookings);
                 localStorage.setItem('cpd_admin_bookings', JSON.stringify(adminBookings));
               }
               renderAdminCalendar();
@@ -1626,7 +1918,7 @@
                 Session #${idx + 1} ${isCompleted ? '<span style="color: #475569; font-size: 0.74rem;">(Completed ✅)</span>' : 'Configuration'}
               </div>
               <div style="display: flex; gap: 0.4rem; align-items: center;">
-                ${!isCompleted ? `
+                ${!isCompleted && !recurringState.isRecurring && dateStr ? `
                   <button
                     type="button"
                     onclick="openEndSingleSessionModal(${idx}, '${dateStr}')"
@@ -1638,7 +1930,7 @@
                 ${activeEditingSessions.length > 1 ? `
                   <button
                     type="button"
-                    onclick="removeSessionItem(${idx}, '${dateStr}')"
+                    onclick="removeSessionItem(${idx}, '${dateStr || ''}')"
                     style="background: #FEF2F2; border: 1px solid #FECACA; color: #EF4444; border-radius: 6px; padding: 0.25rem 0.6rem; font-size: 0.72rem; font-weight: 700; cursor: pointer;"
                   >
                     ✕ Remove
@@ -1653,7 +1945,7 @@
               </div>
             ` : ''}
 
-            ${isExp && !isCompleted ? `
+            ${!recurringState.isRecurring && dateStr && isExp && !isCompleted ? `
               <div style="background: #F1F5F9; border: 1px solid #CBD5E1; color: #475569; padding: 0.4rem 0.65rem; border-radius: 6px; font-size: 0.76rem; font-weight: 700; margin-bottom: 0.85rem;">
                 ⏰ Time Passed: This session slot has automatically ended.
               </div>
@@ -1804,11 +2096,18 @@
       activeEditingSessions.splice(idx, 1);
       renderAdminSessionsModalList(dateStr);
 
+      // In weekly recurring mode (or before saving), only update the in-modal draft list
+      if (recurringState.isRecurring || !dateStr) {
+        updateConfigModalChrome();
+        return;
+      }
+
       // Immediately persist the removal everywhere
       const state = document.getElementById('selectConfigState').value || (currentAdminState !== 'ALL' ? currentAdminState : 'CR');
       const primarySession = activeEditingSessions[0] || {};
       const configObj = {
         sessions: activeEditingSessions,
+        organiserName: primarySession.organiserName || 'Surbhi Tyagi',
         sessionName: primarySession.sessionName || 'CPD Session',
         sessionTime: primarySession.sessionTime || '',
         tutorialLink: primarySession.tutorialLink || '',
@@ -1819,7 +2118,6 @@
 
       // 1. Update localStorage (admin + user scheduler reads from here)
       adminSessionConfigs[state + '_' + dateStr] = configObj;
-      adminSessionConfigs[dateStr] = configObj;
       localStorage.setItem('cpd_admin_session_configs', JSON.stringify(adminSessionConfigs));
 
       // 2. Broadcast to other tabs (scheduler tab picks this up instantly)
@@ -1839,7 +2137,9 @@
               action: 'saveSessionConfig',
               sessionDate: dateStr,
               state: state,
+              organiserName: configObj.organiserName,
               sessionName: configObj.sessionName,
+              sessionTime: configObj.sessionTime,
               tutorialLink: configObj.tutorialLink,
               slotStatus: configObj.slotStatus,
               teachersPresent: configObj.teachersPresent,
@@ -1860,20 +2160,367 @@
     window.addAnotherSessionItem = function() {
       const dateStr = document.getElementById('configDateKey').value;
       activeEditingSessions.push({
-        id: 's_' + Date.now(),
+        id: 's_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
         organiserName: activeEditingSessions[0]?.organiserName || 'Surbhi Tyagi',
+        sessionName: '',
+        sessionTime: activeEditingSessions.length === 1 ? '02:00 PM - 03:30 PM' : '04:00 PM - 05:30 PM',
+        tutorialLink: activeEditingSessions[0]?.tutorialLink || '',
+        slotStatus: 'SCHEDULE',
+        teachersPresent: ''
+      });
+      renderAdminSessionsModalList(dateStr);
+      updateConfigModalChrome();
+    };
+
+    function getActiveRecurringTargetDates() {
+      const allMatching = getDatesForWeekdaysInMonth(
+        recurringState.targetYear,
+        recurringState.targetMonth,
+        recurringState.selectedWeekdays,
+        false
+      );
+      const visible = recurringState.skipPastDates
+        ? allMatching.filter(d => !d.isPast)
+        : allMatching;
+      const active = visible.filter(d => !recurringState.excludedDates.includes(d.dateStr));
+      return {
+        allMatching,
+        visible,
+        active,
+        hasAnyPast: allMatching.some(d => d.isPast)
+      };
+    }
+
+    window.updateConfigModalChrome = function() {
+      const prefixEl = document.getElementById('configModalTitlePrefix');
+      const labelEl = document.getElementById('configModalDateLabel');
+      const subEl = document.getElementById('configModalSubtitle');
+      const addBtn = document.getElementById('btnAddSessionSlotBtn');
+      const saveBtn = document.getElementById('btnSaveConfig');
+      const saveText = document.getElementById('btnSaveConfigText');
+
+      if (recurringState.isRecurring) {
+        if (prefixEl) prefixEl.textContent = 'Schedule Weekly CPD —';
+        if (labelEl) labelEl.textContent = `${MONTH_NAMES[recurringState.targetMonth]} ${recurringState.targetYear}`;
+        if (subEl) subEl.textContent = 'Select weekday(s) below to automatically schedule this CPD session across every matching day of the month.';
+        if (addBtn) addBtn.innerHTML = '<span style="font-size: 1.2rem; line-height: 1;">+</span> Add Another Session Slot for These Weekdays';
+
+        const { active } = getActiveRecurringTargetDates();
+        const weekdaySummary = recurringState.selectedWeekdays
+          .slice()
+          .sort((a, b) => a - b)
+          .map(w => WEEKDAY_OPTIONS[w].short)
+          .join(', ');
+
+        if (saveBtn) saveBtn.disabled = active.length === 0;
+        if (saveText) {
+          if (active.length === 0) {
+            saveText.textContent = 'Select Weekday(s) to Schedule';
+          } else {
+            const noun = active.length === 1 ? 'Date' : 'Dates';
+            saveText.textContent = `Schedule Across ${active.length} ${noun}${weekdaySummary ? ` (Every ${weekdaySummary})` : ''}`;
+          }
+        }
+      } else {
+        const dateStr = document.getElementById('configDateKey').value;
+        if (prefixEl) prefixEl.textContent = 'Configure Session for';
+        if (labelEl) labelEl.textContent = formatHumanDate(dateStr);
+        if (subEl) subEl.textContent = 'Add single or multiple sessions with specific time slots for teachers.';
+        if (addBtn) addBtn.innerHTML = '<span style="font-size: 1.2rem; line-height: 1;">+</span> Add Another Session Slot to Date';
+        if (saveBtn) saveBtn.disabled = false;
+        if (saveText) {
+          saveText.textContent = activeEditingSessions.length > 1
+            ? `Save ${activeEditingSessions.length} Sessions`
+            : 'Save Session Configuration';
+        }
+      }
+    };
+
+    window.renderWeeklyRecurringPanel = function() {
+      const container = document.getElementById('weeklyRecurringCardContainer');
+      if (!container) return;
+
+      const activeSt = document.getElementById('selectConfigState')?.value || (currentAdminState !== 'ALL' ? currentAdminState : 'CR');
+      const { allMatching, visible, active, hasAnyPast } = getActiveRecurringTargetDates();
+      const existingCountOnActive = active.filter(d => {
+        const cfg = adminSessionConfigs[activeSt + '_' + d.dateStr];
+        return normalizeSessions(cfg).length > 0;
+      }).length;
+
+      let singleWeekdayFull = '';
+      if (recurringState.openedFromDate) {
+        const parts = recurringState.openedFromDate.split('-');
+        const dObj = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+        singleWeekdayFull = WEEKDAY_OPTIONS[dObj.getDay()].full;
+      }
+
+      const weekdaySummary = recurringState.selectedWeekdays
+        .slice()
+        .sort((a, b) => a - b)
+        .map(w => WEEKDAY_OPTIONS[w].short)
+        .join(', ');
+
+      const weekdayPillsHTML = WEEKDAY_OPTIONS.map(wd => {
+        const isSel = recurringState.selectedWeekdays.includes(wd.value);
+        return `
+          <button
+            type="button"
+            class="weekday-pill-btn ${isSel ? 'active' : ''}"
+            onclick="toggleRecurringWeekday(${wd.value})"
+            title="Every ${wd.full} in ${MONTH_NAMES[recurringState.targetMonth]} ${recurringState.targetYear}"
+          >${wd.short}</button>
+        `;
+      }).join('');
+
+      let previewHTML = '';
+      if (recurringState.selectedWeekdays.length === 0) {
+        previewHTML = `
+          <div style="font-size: 0.79rem; color: #64748B; font-weight: 600; text-align: center; padding: 0.35rem 0;">
+            👆 Select a weekday above to preview all matching dates in ${MONTH_NAMES[recurringState.targetMonth]} ${recurringState.targetYear}.
+          </div>
+        `;
+      } else if (visible.length === 0) {
+        const nextMonthName = MONTH_NAMES[(recurringState.targetMonth + 1) % 12];
+        previewHTML = `
+          <div style="font-size: 0.79rem; color: #B45309; font-weight: 700; text-align: center; padding: 0.35rem 0; display: flex; flex-direction: column; gap: 0.45rem; align-items: center;">
+            <span>All matching ${weekdaySummary} dates in ${MONTH_NAMES[recurringState.targetMonth]} ${recurringState.targetYear} have already passed.</span>
+            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+              <button type="button" onclick="shiftRecurringMonth(1)" style="background: #FFF1F0; border: 1px solid #FFC4BC; color: #E52E06; padding: 0.28rem 0.7rem; border-radius: 50px; font-size: 0.75rem; font-weight: 800; cursor: pointer;">
+                Switch to ${nextMonthName} →
+              </button>
+              <button type="button" onclick="toggleRecurringSkipPast(false)" style="background: #F1F5F9; border: 1px solid #CBD5E1; color: #334155; padding: 0.28rem 0.7rem; border-radius: 50px; font-size: 0.75rem; font-weight: 700; cursor: pointer;">
+                Include past dates
+              </button>
+            </div>
+          </div>
+        `;
+      } else {
+        const chipsHTML = visible.map(d => {
+          const isExcluded = recurringState.excludedDates.includes(d.dateStr);
+          const existingCount = normalizeSessions(adminSessionConfigs[activeSt + '_' + d.dateStr]).length;
+          const chipClass = isExcluded ? 'excluded' : (existingCount > 0 ? 'has-existing' : '');
+          const chipTitle = isExcluded
+            ? `Click to re-include ${d.shortLabel}`
+            : existingCount > 0
+              ? `${d.shortLabel} already has ${existingCount} session(s) — click to exclude`
+              : `Click to exclude ${d.shortLabel}`;
+          return `
+            <button type="button" class="recurring-date-chip ${chipClass}" onclick="toggleRecurringDateExclude('${d.dateStr}')" title="${escapeHtml(chipTitle)}">
+              <span>${isExcluded ? '✕' : '✓'}</span>
+              <span>${escapeHtml(d.shortLabel)}</span>
+              ${!isExcluded && existingCount > 0 ? `<span style="font-size: 0.66rem; background: #FEF3C7; color: #92400E; padding: 0.05rem 0.3rem; border-radius: 4px; font-weight: 800;">${existingCount} existing</span>` : ''}
+            </button>
+          `;
+        }).join('');
+
+        previewHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.55rem; flex-wrap: wrap; gap: 0.3rem;">
+            <span style="font-size: 0.76rem; font-weight: 800; color: #0F172A;">
+              Will schedule on <span style="color: #E52E06;">${active.length}</span> of ${visible.length} matching date${visible.length === 1 ? '' : 's'}:
+            </span>
+            <span style="font-size: 0.7rem; color: #64748B; font-weight: 600;">Click any date to exclude/include (e.g. holidays)</span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">${chipsHTML}</div>
+        `;
+      }
+
+      const conflictHTML = existingCountOnActive > 0 ? `
+        <div style="margin-top: 0.8rem; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 10px; padding: 0.7rem 0.85rem;">
+          <div style="font-size: 0.75rem; font-weight: 800; color: #92400E; margin-bottom: 0.45rem;">
+            ⚠️ ${existingCountOnActive} selected date${existingCountOnActive === 1 ? '' : 's'} already have scheduled session(s):
+          </div>
+          <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+            <label style="flex: 1; min-width: 185px; display: flex; align-items: flex-start; gap: 0.45rem; background: ${recurringState.conflictMode === 'append' ? '#FFFFFF' : 'transparent'}; border: 1.5px solid ${recurringState.conflictMode === 'append' ? '#E52E06' : '#FDE68A'}; border-radius: 8px; padding: 0.5rem 0.65rem; cursor: pointer; font-size: 0.75rem;">
+              <input type="radio" name="adminConflictMode" value="append" ${recurringState.conflictMode === 'append' ? 'checked' : ''} onchange="setRecurringConflictMode('append')" style="margin-top: 0.15rem; accent-color: #E52E06;">
+              <div>
+                <div style="font-weight: 800; color: #0F172A;">Add alongside existing</div>
+                <div style="font-size: 0.7rem; color: #64748B;">Keeps other sessions on those dates (updates matching duplicates)</div>
+              </div>
+            </label>
+            <label style="flex: 1; min-width: 185px; display: flex; align-items: flex-start; gap: 0.45rem; background: ${recurringState.conflictMode === 'replace' ? '#FFFFFF' : 'transparent'}; border: 1.5px solid ${recurringState.conflictMode === 'replace' ? '#E52E06' : '#FDE68A'}; border-radius: 8px; padding: 0.5rem 0.65rem; cursor: pointer; font-size: 0.75rem;">
+              <input type="radio" name="adminConflictMode" value="replace" ${recurringState.conflictMode === 'replace' ? 'checked' : ''} onchange="setRecurringConflictMode('replace')" style="margin-top: 0.15rem; accent-color: #E52E06;">
+              <div>
+                <div style="font-weight: 800; color: #0F172A;">Replace existing sessions</div>
+                <div style="font-size: 0.7rem; color: #64748B;">Overwrites existing slots on the selected dates</div>
+              </div>
+            </label>
+          </div>
+        </div>
+      ` : '';
+
+      container.innerHTML = `
+        <div style="background: ${recurringState.isRecurring ? '#FFF8F7' : '#F8FAFC'}; border: ${recurringState.isRecurring ? '1.5px solid #FFC4BC' : '1px solid #CBD5E1'}; border-radius: 12px; padding: 0.95rem 1.1rem; transition: all 0.2s ease;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+              <span style="color: #E52E06; font-weight: 800; font-size: 1rem;">↻</span>
+              <div>
+                <div style="font-size: 0.86rem; font-weight: 800; color: #0F172A;">
+                  ${recurringState.openedFromDate ? 'Repeat Weekly for Every Weekday of the Month' : 'Select Weekly Day(s) & Month'}
+                </div>
+                <div style="font-size: 0.74rem; color: #64748B;">
+                  ${recurringState.isRecurring
+                    ? 'Schedule once and apply automatically to every selected weekday in the month.'
+                    : `Turn on to schedule every ${singleWeekdayFull} (or any weekday) in ${MONTH_NAMES[recurringState.targetMonth]} ${recurringState.targetYear}.`}
+                </div>
+              </div>
+            </div>
+            ${recurringState.openedFromDate ? `
+              <button
+                type="button"
+                onclick="toggleRecurringMode(${!recurringState.isRecurring})"
+                style="background: ${recurringState.isRecurring ? '#E52E06' : '#FFFFFF'}; color: ${recurringState.isRecurring ? '#FFFFFF' : '#334155'}; border: 1.5px solid ${recurringState.isRecurring ? '#E52E06' : '#CBD5E1'}; padding: 0.35rem 0.8rem; border-radius: 50px; font-size: 0.78rem; font-weight: 800; cursor: pointer; transition: all 0.18s ease;"
+              >
+                ${recurringState.isRecurring ? '✓ Weekly ON' : 'Enable Weekly'}
+              </button>
+            ` : ''}
+          </div>
+
+          ${recurringState.isRecurring ? `
+            <div style="margin-top: 1rem; padding-top: 0.95rem; border-top: 1px solid #FECACA;">
+              <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.85rem;">
+                <div style="font-size: 0.78rem; font-weight: 800; color: #334155;">📅 Target Month:</div>
+                <div style="display: inline-flex; align-items: center; gap: 0.5rem; background: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 50px; padding: 0.2rem 0.4rem;">
+                  <button type="button" onclick="shiftRecurringMonth(-1)" title="Previous Month" style="background: #F1F5F9; border: none; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-weight: 800; color: #0F172A;">&lt;</button>
+                  <span style="font-size: 0.84rem; font-weight: 800; color: #0F172A; min-width: 125px; text-align: center;">${MONTH_NAMES[recurringState.targetMonth]} ${recurringState.targetYear}</span>
+                  <button type="button" onclick="shiftRecurringMonth(1)" title="Next Month" style="background: #F1F5F9; border: none; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-weight: 800; color: #0F172A;">&gt;</button>
+                </div>
+              </div>
+
+              <div style="margin-bottom: 0.85rem;">
+                <div style="font-size: 0.76rem; font-weight: 800; color: #334155; margin-bottom: 0.45rem; display: flex; justify-content: space-between; align-items: center;">
+                  <span>Select Weekday(s) <span style="color: #E52E06;">*</span></span>
+                  <span style="font-size: 0.71rem; font-weight: 600; color: #64748B;">Click to select one or more days</span>
+                </div>
+                <div class="weekday-pill-grid">${weekdayPillsHTML}</div>
+              </div>
+
+              ${hasAnyPast ? `
+                <div style="margin-bottom: 0.85rem;">
+                  <label style="display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.78rem; font-weight: 700; color: #475569; cursor: pointer;">
+                    <input type="checkbox" ${recurringState.skipPastDates ? 'checked' : ''} onchange="toggleRecurringSkipPast(this.checked)" style="accent-color: #E52E06; width: 15px; height: 15px; cursor: pointer;">
+                    Skip dates that have already passed
+                  </label>
+                </div>
+              ` : ''}
+
+              <div style="background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 10px; padding: 0.75rem 0.9rem;">
+                ${previewHTML}
+              </div>
+
+              ${conflictHTML}
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      updateConfigModalChrome();
+    };
+
+    window.toggleRecurringMode = function(enabled) {
+      recurringState.isRecurring = Boolean(enabled);
+      renderWeeklyRecurringPanel();
+      const dateStr = document.getElementById('configDateKey').value;
+      renderAdminSessionsModalList(dateStr);
+    };
+
+    window.shiftRecurringMonth = function(delta) {
+      const nextDate = new Date(recurringState.targetYear, recurringState.targetMonth + delta, 1);
+      recurringState.targetYear = nextDate.getFullYear();
+      recurringState.targetMonth = nextDate.getMonth();
+      recurringState.excludedDates = [];
+      const now = new Date();
+      const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const lastDayNext = new Date(recurringState.targetYear, recurringState.targetMonth + 1, 0);
+      if (lastDayNext < todayZero) {
+        recurringState.skipPastDates = false;
+      }
+      renderWeeklyRecurringPanel();
+    };
+
+    window.toggleRecurringWeekday = function(dayVal) {
+      if (recurringState.selectedWeekdays.includes(dayVal)) {
+        recurringState.selectedWeekdays = recurringState.selectedWeekdays.filter(v => v !== dayVal);
+      } else {
+        recurringState.selectedWeekdays = recurringState.selectedWeekdays.concat([dayVal]).sort((a, b) => a - b);
+      }
+      recurringState.excludedDates = [];
+      renderWeeklyRecurringPanel();
+    };
+
+    window.toggleRecurringSkipPast = function(checked) {
+      recurringState.skipPastDates = Boolean(checked);
+      recurringState.excludedDates = [];
+      renderWeeklyRecurringPanel();
+    };
+
+    window.toggleRecurringDateExclude = function(dateStr) {
+      if (recurringState.excludedDates.includes(dateStr)) {
+        recurringState.excludedDates = recurringState.excludedDates.filter(d => d !== dateStr);
+      } else {
+        recurringState.excludedDates = recurringState.excludedDates.concat([dateStr]);
+      }
+      renderWeeklyRecurringPanel();
+    };
+
+    window.setRecurringConflictMode = function(mode) {
+      recurringState.conflictMode = mode;
+      renderWeeklyRecurringPanel();
+    };
+
+    // Modal Trigger: Dedicated Weekly Recurring Schedule
+    window.openWeeklyScheduleModal = function(initialWeekday = null) {
+      document.getElementById('configDateKey').value = '';
+
+      const activeSt = currentAdminState !== 'ALL' ? currentAdminState : 'CR';
+      const stInput = document.getElementById('selectConfigState');
+      if (stInput) stInput.value = activeSt;
+
+      const stateLabels = { 'CR': 'Chain/Retail (CR)', 'UP': 'Uttar Pradesh (UP)', 'GA': 'Goa (GA)', 'DL': 'Delhi (DL)', 'UT': 'Uttarakhand (UT)', 'GJ': 'Gujarat (GJ)' };
+      const badgeEl = document.getElementById('displayConfigStateBadge');
+      if (badgeEl) badgeEl.innerHTML = '📍 ' + (stateLabels[activeSt] || activeSt);
+
+      const now = new Date();
+      const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const y = currentDate.getFullYear();
+      const m = currentDate.getMonth();
+      const lastDay = new Date(y, m + 1, 0);
+
+      recurringState = {
+        isRecurring: true,
+        openedFromDate: null,
+        targetYear: y,
+        targetMonth: m,
+        selectedWeekdays: (initialWeekday !== null && initialWeekday !== undefined) ? [initialWeekday] : [],
+        skipPastDates: lastDay >= todayZero,
+        excludedDates: [],
+        conflictMode: 'append'
+      };
+
+      activeEditingSessions = [{
+        id: 's_' + Date.now(),
+        organiserName: 'Surbhi Tyagi',
         sessionName: '',
         sessionTime: '10:00 AM - 11:30 AM',
         tutorialLink: '',
         slotStatus: 'SCHEDULE',
         teachersPresent: ''
-      });
-      renderAdminSessionsModalList(dateStr);
+      }];
+
+      renderWeeklyRecurringPanel();
+      renderAdminSessionsModalList('');
+
+      const addBtn = document.getElementById('btnAddSessionSlotBtn');
+      if (addBtn) {
+        addBtn.onclick = function() {
+          addAnotherSessionItem();
+        };
+      }
+
+      openModal('configSessionModal');
     };
 
     // Modal Triggers
     window.openConfigSessionModal = function(dateStr, targetState = null) {
-      document.getElementById('configModalDateLabel').textContent = formatHumanDate(dateStr);
       document.getElementById('configDateKey').value = dateStr;
 
       const activeSt = targetState || (currentAdminState !== 'ALL' ? currentAdminState : 'CR');
@@ -1884,7 +2531,23 @@
       const badgeEl = document.getElementById('displayConfigStateBadge');
       if (badgeEl) badgeEl.innerHTML = '📍 ' + (stateLabels[activeSt] || activeSt);
 
-      const existingConfig = adminSessionConfigs[activeSt + '_' + dateStr] || adminSessionConfigs[dateStr] || {};
+      const parts = dateStr.split('-');
+      const dObj = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+      const now = new Date();
+      const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+      recurringState = {
+        isRecurring: false,
+        openedFromDate: dateStr,
+        targetYear: dObj.getFullYear(),
+        targetMonth: dObj.getMonth(),
+        selectedWeekdays: [dObj.getDay()],
+        skipPastDates: dObj >= todayZero,
+        excludedDates: [],
+        conflictMode: 'append'
+      };
+
+      const existingConfig = adminSessionConfigs[activeSt + '_' + dateStr] || {};
       const norm = normalizeSessions(existingConfig);
       if (norm.length === 0) {
         activeEditingSessions = [{
@@ -1900,6 +2563,7 @@
         activeEditingSessions = norm;
       }
 
+      renderWeeklyRecurringPanel();
       renderAdminSessionsModalList(dateStr);
 
       const addBtn = document.getElementById('btnAddSessionSlotBtn');
@@ -2169,68 +2833,165 @@
         });
       }
 
-      // Save Session Config (triggered by + button modal form)
+      // Save Session Config (supports both Single Date and Weekly Recurring Schedule)
       document.getElementById('configSessionForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const btn = document.getElementById('btnSaveConfig');
         const btnText = document.getElementById('btnSaveConfigText');
         const btnSpinner = document.getElementById('btnSaveConfigSpinner');
+        const state = document.getElementById('selectConfigState').value || 'CR';
 
+        if (recurringState.isRecurring) {
+          const { active } = getActiveRecurringTargetDates();
+          if (active.length === 0) return;
+
+          if (btn) btn.disabled = true;
+          if (btnSpinner) btnSpinner.style.display = 'inline-block';
+          isSavingToBackend = true;
+
+          try {
+            const preparedEntries = active.map(d => {
+              const stKey = state + '_' + d.dateStr;
+              const existingCfg = adminSessionConfigs[stKey] || null;
+              const mergedSessions = mergeSessionsForDate(existingCfg, activeEditingSessions, recurringState.conflictMode, d.dateStr);
+              const primary = mergedSessions[0] || {};
+              const configObj = {
+                sessions: mergedSessions,
+                organiserName: primary.organiserName || 'Surbhi Tyagi',
+                sessionName: primary.sessionName || 'CPD Session',
+                sessionTime: primary.sessionTime || '',
+                tutorialLink: primary.tutorialLink || '',
+                slotStatus: primary.slotStatus || 'SCHEDULE',
+                teachersPresent: primary.teachersPresent || '',
+                state: state
+              };
+              return { dateStr: d.dateStr, stKey, configObj };
+            });
+
+            // Immediate optimistic local update for all selected dates
+            preparedEntries.forEach(({ stKey, configObj }) => {
+              adminSessionConfigs[stKey] = configObj;
+            });
+            localStorage.setItem('cpd_admin_session_configs', JSON.stringify(adminSessionConfigs));
+
+            if (window.BroadcastChannel) {
+              try {
+                const syncChannel = new BroadcastChannel('cpd_live_sync');
+                syncChannel.postMessage({ action: 'bulk_config_saved', state, count: preparedEntries.length });
+              } catch (err) {}
+            }
+
+            // Persist sequentially to Google Sheet backend to prevent row-write collisions
+            if (APPS_SCRIPT_URL.trim()) {
+              for (let i = 0; i < preparedEntries.length; i++) {
+                const { dateStr, configObj } = preparedEntries[i];
+                if (btnText) btnText.textContent = `Scheduling ${i + 1} of ${preparedEntries.length} dates...`;
+                try {
+                  await fetch(APPS_SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      action: 'saveSessionConfig',
+                      sessionDate: dateStr,
+                      state: state,
+                      organiserName: configObj.organiserName,
+                      sessionName: configObj.sessionName,
+                      sessionTime: configObj.sessionTime,
+                      tutorialLink: configObj.tutorialLink,
+                      slotStatus: configObj.slotStatus,
+                      teachersPresent: configObj.teachersPresent,
+                      sessions: JSON.stringify(configObj.sessions)
+                    })
+                  });
+                } catch (err) {
+                  console.warn('Backend weekly session save error for ' + dateStr + ':', err);
+                }
+              }
+            }
+
+            if (recurringState.targetYear !== currentDate.getFullYear() || recurringState.targetMonth !== currentDate.getMonth()) {
+              currentDate = new Date(recurringState.targetYear, recurringState.targetMonth, 1);
+            }
+
+            const dayNames = recurringState.selectedWeekdays
+              .slice()
+              .sort((a, b) => a - b)
+              .map(w => WEEKDAY_OPTIONS[w].short)
+              .join(', ');
+            const titleLabel = (activeEditingSessions[0]?.sessionName || '').trim() || 'CPD Session';
+            showAdminToast(
+              `Scheduled "${titleLabel}" across ${preparedEntries.length} date${preparedEntries.length === 1 ? '' : 's'} (Every ${dayNames} in ${MONTH_NAMES[recurringState.targetMonth]} ${recurringState.targetYear}) for ${STATE_DISPLAY_NAMES[state] || state}.`
+            );
+          } finally {
+            isSavingToBackend = false;
+            if (btn) btn.disabled = false;
+            if (btnText) btnText.textContent = 'Save Session Configuration';
+            if (btnSpinner) btnSpinner.style.display = 'none';
+          }
+
+          closeModal('configSessionModal');
+          renderAdminCalendar();
+          fetchAdminData();
+          return;
+        }
+
+        // Single-Date Save Flow
         if (btn) btn.disabled = true;
         if (btnText) btnText.textContent = 'Saving...';
         if (btnSpinner) btnSpinner.style.display = 'inline-block';
 
         const dateStr = document.getElementById('configDateKey').value;
-        const state = document.getElementById('selectConfigState').value || 'CR';
+        isSavingToBackend = true;
 
-        const primarySession = activeEditingSessions[0] || {};
-        const configObj = {
-          sessions: activeEditingSessions,
-          organiserName: primarySession.organiserName || 'Surbhi Tyagi',
-          sessionName: primarySession.sessionName || 'CPD Session',
-          sessionTime: primarySession.sessionTime || '',
-          tutorialLink: primarySession.tutorialLink || '',
-          slotStatus: primarySession.slotStatus || 'SCHEDULE',
-          teachersPresent: primarySession.teachersPresent || '',
-          state: state
-        };
+        try {
+          const primarySession = activeEditingSessions[0] || {};
+          const configObj = {
+            sessions: activeEditingSessions,
+            organiserName: primarySession.organiserName || 'Surbhi Tyagi',
+            sessionName: primarySession.sessionName || 'CPD Session',
+            sessionTime: primarySession.sessionTime || '',
+            tutorialLink: primarySession.tutorialLink || '',
+            slotStatus: primarySession.slotStatus || 'SCHEDULE',
+            teachersPresent: primarySession.teachersPresent || '',
+            state: state
+          };
 
-        adminSessionConfigs[state + '_' + dateStr] = configObj;
-        adminSessionConfigs[dateStr] = configObj;
-        localStorage.setItem('cpd_admin_session_configs', JSON.stringify(adminSessionConfigs));
+          adminSessionConfigs[state + '_' + dateStr] = configObj;
+          localStorage.setItem('cpd_admin_session_configs', JSON.stringify(adminSessionConfigs));
 
-        if (window.BroadcastChannel) {
-          try {
-            const syncChannel = new BroadcastChannel('cpd_live_sync');
-            syncChannel.postMessage({ action: 'config_saved', dateStr, config: configObj });
-          } catch (e) {}
-        }
-
-        if (APPS_SCRIPT_URL.trim()) {
-          try {
-            await fetch(APPS_SCRIPT_URL, {
-              method: 'POST',
-              body: JSON.stringify({
-                action: 'saveSessionConfig',
-                sessionDate: dateStr,
-                state: state,
-                organiserName: configObj.organiserName,
-                sessionName: configObj.sessionName,
-                sessionTime: configObj.sessionTime,
-                tutorialLink: configObj.tutorialLink,
-                slotStatus: configObj.slotStatus,
-                teachersPresent: configObj.teachersPresent,
-                sessions: JSON.stringify(activeEditingSessions)
-              })
-            });
-          } catch (err) {
-            console.warn('Backend session config save error:', err);
+          if (window.BroadcastChannel) {
+            try {
+              const syncChannel = new BroadcastChannel('cpd_live_sync');
+              syncChannel.postMessage({ action: 'config_saved', dateStr, config: configObj });
+            } catch (err) {}
           }
-        }
 
-        if (btn) btn.disabled = false;
-        if (btnText) btnText.textContent = 'Save Session Configuration';
-        if (btnSpinner) btnSpinner.style.display = 'none';
+          if (APPS_SCRIPT_URL.trim()) {
+            try {
+              await fetch(APPS_SCRIPT_URL, {
+                method: 'POST',
+                body: JSON.stringify({
+                  action: 'saveSessionConfig',
+                  sessionDate: dateStr,
+                  state: state,
+                  organiserName: configObj.organiserName,
+                  sessionName: configObj.sessionName,
+                  sessionTime: configObj.sessionTime,
+                  tutorialLink: configObj.tutorialLink,
+                  slotStatus: configObj.slotStatus,
+                  teachersPresent: configObj.teachersPresent,
+                  sessions: JSON.stringify(activeEditingSessions)
+                })
+              });
+            } catch (err) {
+              console.warn('Backend session config save error:', err);
+            }
+          }
+        } finally {
+          isSavingToBackend = false;
+          if (btn) btn.disabled = false;
+          if (btnText) btnText.textContent = 'Save Session Configuration';
+          if (btnSpinner) btnSpinner.style.display = 'none';
+        }
 
         closeModal('configSessionModal');
         renderAdminCalendar();
