@@ -1157,6 +1157,43 @@
     </div>
   </div>
 
+  <!-- Modal: Custom Cancel Session Confirmation Modal -->
+  <div class="modal-overlay" id="cancelSessionPromptModal" style="z-index: 1100;">
+    <div class="modal-card" style="max-width: 460px;">
+      <div class="modal-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+        <h3 style="color: #DC2626; font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;">
+          🚫 <span>Cancel Session Confirmation</span>
+        </h3>
+        <button class="btn-close-modal" data-modal="cancelSessionPromptModal">&times;</button>
+      </div>
+
+      <div class="modal-body" style="padding-top: 1.25rem;">
+        <div style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 1.15rem; line-height: 1.55;">
+          You are about to cancel <strong id="cancelSessionNameLabel" style="color: var(--text-main);">CPD Session</strong><span id="cancelSessionTimeLabel"></span> for <strong id="cancelSessionStateLabel" style="color: var(--cpd-red);">Chain/Retail</strong> on <strong id="cancelSessionDateLabel" style="color: var(--text-main);">Date</strong>.
+        </div>
+
+        <div style="background: #FEF2F2; border: 1px solid #FECACA; border-radius: 10px; padding: 0.9rem 1rem; margin-bottom: 1.5rem;">
+          <div style="font-weight: 800; color: #DC2626; font-size: 0.88rem; margin-bottom: 0.25rem;">
+            ⚠️ Permanent Removal
+          </div>
+          <div style="font-size: 0.8rem; color: #991B1B; line-height: 1.45;">
+            This session will be permanently removed from the Admin Dashboard, hidden from the Public Teacher Scheduler, and deleted from the Google Sheet.
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 0.75rem;">
+          <button type="button" id="btnConfirmCancelSessionYes" class="btn-submit" style="flex: 1; background: #DC2626; color: #FFFFFF; font-weight: 800; border-radius: 8px; padding: 0.75rem; border: none; cursor: pointer; box-shadow: 0 4px 12px rgba(220, 38, 38, 0.3);">
+            <span id="btnConfirmCancelSessionText">✓ Yes, Cancel Session</span>
+            <div class="spinner" id="btnConfirmCancelSessionSpinner" style="display: none;"></div>
+          </button>
+          <button type="button" class="btn-close-modal" data-modal="cancelSessionPromptModal" style="flex: 1; background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; font-weight: 700; border-radius: 8px; cursor: pointer; padding: 0.75rem;">
+            ✕ No, Keep Session
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: View & Edit Bookings for Date -->
   <div class="modal-overlay" id="viewBookingsModal">
     <div class="modal-card" style="max-width: 680px;">
@@ -1895,7 +1932,8 @@
           '10:00 AM - 11:30 AM',
           '11:30 AM - 01:00 PM',
           '02:00 PM - 03:30 PM',
-          '04:00 PM - 05:30 PM'
+          '04:00 PM - 05:30 PM',
+          '05:00 PM - 06:00 PM'
         ];
 
         const presetButtonsHTML = timePresets.map(preset => `
@@ -1917,7 +1955,7 @@
                 <span style="background: ${isCompleted ? '#475569' : '#E52E06'}; color: #FFFFFF; border-radius: 50%; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 800;">${idx + 1}</span>
                 Session #${idx + 1} ${isCompleted ? '<span style="color: #475569; font-size: 0.74rem;">(Completed ✅)</span>' : 'Configuration'}
               </div>
-              <div style="display: flex; gap: 0.4rem; align-items: center;">
+              <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
                 ${!isCompleted && !recurringState.isRecurring && dateStr ? `
                   <button
                     type="button"
@@ -1927,7 +1965,17 @@
                     🏁 End Session
                   </button>
                 ` : ''}
-                ${activeEditingSessions.length > 1 ? `
+                ${!recurringState.isRecurring && dateStr ? `
+                  <button
+                    type="button"
+                    onclick="openCancelSingleSessionModal(${idx}, '${dateStr}')"
+                    title="Cancel and permanently remove this session from the UI and Google Sheet"
+                    style="background: #FEF2F2; border: 1px solid #FCA5A5; color: #DC2626; border-radius: 6px; padding: 0.25rem 0.6rem; font-size: 0.72rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 0.2rem;"
+                  >
+                    🚫 Cancel Session
+                  </button>
+                ` : ''}
+                ${recurringState.isRecurring && activeEditingSessions.length > 1 ? `
                   <button
                     type="button"
                     onclick="removeSessionItem(${idx}, '${dateStr || ''}')"
@@ -2830,6 +2878,145 @@
           closeModal('endSessionPromptModal');
           renderAdminSessionsModalList(dateStr);
           renderAdminCalendar();
+        });
+      }
+
+      // Per-session Cancel Session — open confirmation modal & remove from UI + Google Sheet
+      let cancelSessionTargetIdx = -1;
+
+      window.openCancelSingleSessionModal = function(idx, dateStr) {
+        cancelSessionTargetIdx = idx;
+        const sess = activeEditingSessions[idx];
+        if (!sess) return;
+
+        const state = document.getElementById('selectConfigState').value || 'CR';
+        const stateNames = { 'CR': 'Chain/Retail (CR)', 'UP': 'Uttar Pradesh (UP)', 'GA': 'Goa (GA)', 'DL': 'Delhi (DL)', 'UT': 'Uttarakhand (UT)', 'GJ': 'Gujarat (GJ)' };
+
+        document.getElementById('cancelSessionNameLabel').textContent = (sess.sessionName || '').trim() || 'CPD Session';
+        document.getElementById('cancelSessionTimeLabel').textContent = sess.sessionTime ? ` (${sess.sessionTime})` : '';
+        document.getElementById('cancelSessionDateLabel').textContent = formatHumanDate(dateStr);
+        document.getElementById('cancelSessionStateLabel').textContent = stateNames[state] || state;
+
+        openModal('cancelSessionPromptModal');
+      };
+
+      const btnConfirmCancelYes = document.getElementById('btnConfirmCancelSessionYes');
+      if (btnConfirmCancelYes) {
+        btnConfirmCancelYes.addEventListener('click', async () => {
+          if (cancelSessionTargetIdx < 0 || !activeEditingSessions[cancelSessionTargetIdx]) return;
+
+          const dateStr = document.getElementById('configDateKey').value;
+          const state = document.getElementById('selectConfigState').value || 'CR';
+          const btnText = document.getElementById('btnConfirmCancelSessionText');
+          const btnSpinner = document.getElementById('btnConfirmCancelSessionSpinner');
+
+          const cancelledSess = activeEditingSessions[cancelSessionTargetIdx];
+          const cancelledName = (cancelledSess.sessionName || '').trim() || 'CPD Session';
+
+          btnConfirmCancelYes.disabled = true;
+          if (btnText) btnText.textContent = 'Cancelling...';
+          if (btnSpinner) btnSpinner.style.display = 'inline-block';
+          isSavingToBackend = true;
+
+          try {
+            activeEditingSessions.splice(cancelSessionTargetIdx, 1);
+            const stKey = state + '_' + dateStr;
+
+            if (activeEditingSessions.length === 0) {
+              delete adminSessionConfigs[stKey];
+              delete adminSessionConfigs[dateStr];
+              localStorage.setItem('cpd_admin_session_configs', JSON.stringify(adminSessionConfigs));
+
+              if (window.BroadcastChannel) {
+                try {
+                  const syncChannel = new BroadcastChannel('cpd_live_sync');
+                  syncChannel.postMessage({ action: 'session_cancelled', dateStr, state });
+                } catch (e) {}
+              }
+
+              if (APPS_SCRIPT_URL.trim()) {
+                try {
+                  await fetch(APPS_SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      action: 'cancelSession',
+                      sessionDate: dateStr,
+                      state: state,
+                      sessions: JSON.stringify([])
+                    })
+                  });
+                } catch (err) {
+                  console.warn('Backend session cancel error:', err);
+                }
+              }
+
+              cancelSessionTargetIdx = -1;
+              closeModal('cancelSessionPromptModal');
+              closeModal('configSessionModal');
+            } else {
+              const primarySession = activeEditingSessions[0];
+              const configObj = {
+                sessions: activeEditingSessions,
+                organiserName: primarySession.organiserName || 'Surbhi Tyagi',
+                sessionName: primarySession.sessionName || 'CPD Session',
+                sessionTime: primarySession.sessionTime || '',
+                tutorialLink: primarySession.tutorialLink || '',
+                slotStatus: primarySession.slotStatus || 'SCHEDULE',
+                teachersPresent: primarySession.teachersPresent || '',
+                state: state
+              };
+
+              adminSessionConfigs[stKey] = configObj;
+              delete adminSessionConfigs[dateStr];
+              localStorage.setItem('cpd_admin_session_configs', JSON.stringify(adminSessionConfigs));
+
+              if (window.BroadcastChannel) {
+                try {
+                  const syncChannel = new BroadcastChannel('cpd_live_sync');
+                  syncChannel.postMessage({ action: 'config_saved', dateStr, config: configObj });
+                } catch (e) {}
+              }
+
+              if (APPS_SCRIPT_URL.trim()) {
+                try {
+                  await fetch(APPS_SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      action: 'saveSessionConfig',
+                      sessionDate: dateStr,
+                      state: state,
+                      organiserName: configObj.organiserName,
+                      sessionName: configObj.sessionName,
+                      sessionTime: configObj.sessionTime,
+                      tutorialLink: configObj.tutorialLink,
+                      slotStatus: configObj.slotStatus,
+                      teachersPresent: configObj.teachersPresent,
+                      sessions: JSON.stringify(activeEditingSessions)
+                    })
+                  });
+                } catch (err) {
+                  console.warn('Backend session cancel update error:', err);
+                }
+              }
+
+              cancelSessionTargetIdx = -1;
+              closeModal('cancelSessionPromptModal');
+              renderAdminSessionsModalList(dateStr);
+              updateConfigModalChrome();
+            }
+
+            renderAdminCalendar();
+            showAdminToast(
+              `Cancelled "${cancelledName}" on ${dateStr} (${STATE_DISPLAY_NAMES[state] || state}) — removed from calendar & Google Sheet.`
+            );
+          } finally {
+            isSavingToBackend = false;
+            btnConfirmCancelYes.disabled = false;
+            if (btnText) btnText.textContent = '✓ Yes, Cancel Session';
+            if (btnSpinner) btnSpinner.style.display = 'none';
+          }
+
+          fetchAdminData();
         });
       }
 
