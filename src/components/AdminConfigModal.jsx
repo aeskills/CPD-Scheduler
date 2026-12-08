@@ -15,7 +15,8 @@ const TIME_PRESETS = [
   '10:00 AM - 11:30 AM',
   '11:30 AM - 01:00 PM',
   '02:00 PM - 03:30 PM',
-  '04:00 PM - 05:30 PM'
+  '04:00 PM - 05:30 PM',
+  '05:00 PM - 06:00 PM'
 ];
 
 function time24To12h(t24) {
@@ -79,7 +80,8 @@ export default function AdminConfigModal({
   allSessionConfigs = {},
   onClose,
   onSave,
-  onSaveBulk
+  onSaveBulk,
+  onCancelSession
 }) {
   const [targetState, setTargetState] = useState('CR');
   const [sessions, setSessions] = useState([]);
@@ -100,6 +102,11 @@ export default function AdminConfigModal({
   const [endSessionIndex, setEndSessionIndex] = useState(null);
   const [endTeachersInput, setEndTeachersInput] = useState('');
 
+  // Custom Cancel Session Popup state
+  const [showCancelPrompt, setShowCancelPrompt] = useState(false);
+  const [cancelSessionIndex, setCancelSessionIndex] = useState(null);
+  const [isCancelling, setIsCancelling] = useState(false);
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -116,6 +123,9 @@ export default function AdminConfigModal({
     setShowEndPrompt(false);
     setEndTeachersInput('');
     setEndSessionIndex(null);
+    setShowCancelPrompt(false);
+    setCancelSessionIndex(null);
+    setIsCancelling(false);
 
     if (isWeeklyOpen) {
       const y = initialYear ?? now.getFullYear();
@@ -310,6 +320,39 @@ export default function AdminConfigModal({
       : (sessions[0]?.teachersPresent || '0');
     setEndTeachersInput(initialTeachers);
     setShowEndPrompt(true);
+  };
+
+  const handleOpenCancelSessionPrompt = (sIndex) => {
+    setCancelSessionIndex(sIndex);
+    setShowCancelPrompt(true);
+  };
+
+  const handleConfirmCancelSession = async () => {
+    if (cancelSessionIndex === null || !sessions[cancelSessionIndex]) return;
+    const targetSess = sessions[cancelSessionIndex];
+    const remainingSessions = sessions.filter((_, i) => i !== cancelSessionIndex);
+    const cancelledName = (targetSess.sessionName || '').trim() || 'CPD Session';
+
+    setIsCancelling(true);
+    try {
+      if (onCancelSession) {
+        await onCancelSession({
+          dateStr,
+          state: targetState,
+          remainingSessions,
+          cancelledSessionName: cancelledName
+        });
+      }
+      setShowCancelPrompt(false);
+      setCancelSessionIndex(null);
+      if (remainingSessions.length === 0) {
+        onClose();
+      } else {
+        setSessions(remainingSessions);
+      }
+    } finally {
+      setIsCancelling(false);
+    }
   };
 
   const handleConfirmEndSession = async (e) => {
@@ -668,27 +711,58 @@ export default function AdminConfigModal({
                     boxShadow: '0 4px 12px rgba(15, 23, 42, 0.04)',
                     position: 'relative'
                   }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem', borderBottom: '1px solid #F1F5F9', paddingBottom: '0.5rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem', borderBottom: '1px solid #F1F5F9', paddingBottom: '0.5rem', gap: '0.5rem', flexWrap: 'wrap' }}>
                       <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                         <span style={{
-                          background: '#E52E06', color: '#FFFFFF', borderRadius: '50%', width: '22px', height: '22px',
+                          background: sess.slotStatus === 'SESSION_COMPLETED' ? '#475569' : '#E52E06', color: '#FFFFFF', borderRadius: '50%', width: '22px', height: '22px',
                           display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 800
                         }}>{idx + 1}</span>
-                        Session #{idx + 1} Configuration
+                        Session #{idx + 1} {sess.slotStatus === 'SESSION_COMPLETED' ? '(Completed ✅)' : 'Configuration'}
                       </div>
-                      {sessions.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveSession(idx)}
-                          style={{
-                            background: '#FEF2F2', border: '1px solid #FECACA', color: '#EF4444',
-                            borderRadius: '6px', padding: '0.25rem 0.6rem', fontSize: '0.76rem', fontWeight: 700,
-                            cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem'
-                          }}
-                        >
-                          <Trash2 size={13} /> Remove
-                        </button>
-                      )}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        {!isRecurring && dateStr && sess.slotStatus !== 'SESSION_COMPLETED' && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEndSessionPrompt(idx)}
+                            disabled={isSaving || isCancelling}
+                            style={{
+                              background: '#334155', border: '1px solid #1E293B', color: '#FFFFFF',
+                              borderRadius: '6px', padding: '0.28rem 0.65rem', fontSize: '0.73rem', fontWeight: 700,
+                              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem'
+                            }}
+                          >
+                            🏁 End Session
+                          </button>
+                        )}
+                        {!isRecurring && dateStr && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenCancelSessionPrompt(idx)}
+                            disabled={isSaving || isCancelling}
+                            title="Cancel and permanently remove this session from the UI and Google Sheet"
+                            style={{
+                              background: '#FEF2F2', border: '1px solid #FCA5A5', color: '#DC2626',
+                              borderRadius: '6px', padding: '0.28rem 0.65rem', fontSize: '0.73rem', fontWeight: 700,
+                              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem'
+                            }}
+                          >
+                            <Trash2 size={13} /> Cancel Session
+                          </button>
+                        )}
+                        {isRecurring && sessions.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSession(idx)}
+                            style={{
+                              background: '#FEF2F2', border: '1px solid #FECACA', color: '#EF4444',
+                              borderRadius: '6px', padding: '0.25rem 0.6rem', fontSize: '0.76rem', fontWeight: 700,
+                              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.25rem'
+                            }}
+                          >
+                            <Trash2 size={13} /> Remove
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {!isRecurring && dateStr && isSessionExpired(dateStr, sess.sessionTime) && (
@@ -873,27 +947,12 @@ export default function AdminConfigModal({
                 <button
                   type="submit"
                   className="btn-submit"
-                  disabled={isSaving || (isRecurring && activeTargetDates.length === 0)}
-                  style={{ flex: 2 }}
+                  disabled={isSaving || isCancelling || (isRecurring && activeTargetDates.length === 0)}
+                  style={{ flex: 1 }}
                 >
                   <span>{submitLabel}</span>
                   {isSaving && <div className="spinner"></div>}
                 </button>
-
-                {!isRecurring && dateStr && (
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEndSessionPrompt(null)}
-                    disabled={isSaving}
-                    style={{
-                      flex: 1, background: '#334155', color: '#FFFFFF', border: 'none',
-                      borderRadius: '50px', fontWeight: 800, fontSize: '0.88rem',
-                      cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem'
-                    }}
-                  >
-                    🏁 End Session
-                  </button>
-                )}
               </div>
             </form>
           </div>
@@ -966,6 +1025,68 @@ export default function AdminConfigModal({
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Cancel Session Confirmation Popup */}
+      {showCancelPrompt && cancelSessionIndex !== null && sessions[cancelSessionIndex] && (
+        <div className="modal-overlay active" style={{ display: 'flex', opacity: 1, pointerEvents: 'auto', zIndex: 1100, background: 'rgba(15, 23, 42, 0.65)' }}>
+          <div className="modal-card" style={{ maxWidth: '460px', width: '90%' }}>
+            <div className="modal-header" style={{ borderBottom: '1px solid #E2E8F0', paddingBottom: '0.75rem' }}>
+              <h3 style={{ color: '#DC2626', fontSize: '1.1rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                🚫 Cancel Session Confirmation
+              </h3>
+              <button
+                type="button"
+                className="btn-close-modal"
+                onClick={() => !isCancelling && setShowCancelPrompt(false)}
+                disabled={isCancelling}
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="modal-body" style={{ paddingTop: '1.2rem' }}>
+              <div style={{ fontSize: '0.88rem', color: '#475569', marginBottom: '1.15rem', lineHeight: 1.55 }}>
+                You are about to cancel{' '}
+                <strong style={{ color: '#0F172A' }}>
+                  {sessions[cancelSessionIndex].sessionName?.trim() || 'CPD Session'}
+                </strong>
+                {sessions[cancelSessionIndex].sessionTime ? ` (${sessions[cancelSessionIndex].sessionTime})` : ''}{' '}
+                for <strong style={{ color: '#E52E06' }}>{stateNames[targetState] || targetState}</strong> on{' '}
+                <strong style={{ color: '#0F172A' }}>{formattedDate}</strong>.
+              </div>
+
+              <div style={{ background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '10px', padding: '0.9rem 1rem', marginBottom: '1.5rem' }}>
+                <div style={{ fontWeight: 800, color: '#DC2626', fontSize: '0.86rem', marginBottom: '0.25rem' }}>
+                  ⚠️ Permanent Removal
+                </div>
+                <div style={{ fontSize: '0.8rem', color: '#991B1B', lineHeight: 1.45 }}>
+                  This session will be permanently removed from the Admin Dashboard, hidden from the Public Teacher Scheduler, and deleted from the Google Sheet.
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.75rem' }}>
+                <button
+                  type="button"
+                  onClick={handleConfirmCancelSession}
+                  disabled={isCancelling}
+                  className="btn-submit"
+                  style={{ flex: 1, background: '#DC2626', color: '#FFFFFF', fontWeight: 800, borderRadius: '8px', padding: '0.75rem', border: 'none', cursor: 'pointer', boxShadow: '0 4px 12px rgba(220, 38, 38, 0.3)' }}
+                >
+                  <span>{isCancelling ? 'Cancelling...' : '✓ Yes, Cancel Session'}</span>
+                  {isCancelling && <div className="spinner"></div>}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCancelPrompt(false)}
+                  disabled={isCancelling}
+                  style={{ flex: 1, background: '#F1F5F9', color: '#475569', border: '1px solid #CBD5E1', fontWeight: 700, borderRadius: '8px', cursor: 'pointer', padding: '0.75rem' }}
+                >
+                  ✕ No, Keep Session
+                </button>
+              </div>
             </div>
           </div>
         </div>

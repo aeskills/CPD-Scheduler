@@ -1491,17 +1491,8 @@
             const currentHash = JSON.stringify(result);
             if (currentHash !== lastUserDataHash) {
               lastUserDataHash = currentHash;
-              if (result.sessionConfigs && Object.keys(result.sessionConfigs).length > 0) {
-                Object.keys(result.sessionConfigs).forEach(k => {
-                  const fetched = result.sessionConfigs[k];
-                  const local = adminSessionConfigs[k];
-
-                  // Preserve multi-sessions array if present locally
-                  if (local && Array.isArray(local.sessions) && local.sessions.length > 0 && (!fetched.sessions || !Array.isArray(fetched.sessions))) {
-                    fetched.sessions = local.sessions;
-                  }
-                  adminSessionConfigs[k] = fetched;
-                });
+              if (result.sessionConfigs && typeof result.sessionConfigs === 'object') {
+                adminSessionConfigs = Object.assign({}, result.sessionConfigs);
                 localStorage.setItem('cpd_admin_session_configs', JSON.stringify(adminSessionConfigs));
               }
               if (Array.isArray(result.bookings) && result.bookings.length > 0) {

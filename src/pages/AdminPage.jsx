@@ -128,6 +128,75 @@ export default function AdminPage() {
     loadData();
   };
 
+  const handleCancelSession = async ({ dateStr, state, remainingSessions, cancelledSessionName }) => {
+    const stKey = state + '_' + dateStr;
+    const safeRemaining = Array.isArray(remainingSessions) ? remainingSessions : [];
+
+    isSavingRef.current = true;
+    try {
+      if (safeRemaining.length === 0) {
+        setAdminSessionConfigs(prev => {
+          const next = { ...prev };
+          delete next[stKey];
+          delete next[dateStr];
+          localStorage.setItem('cpd_admin_session_configs', JSON.stringify(next));
+          return next;
+        });
+
+        broadcastLiveSync({ action: 'session_cancelled', dateStr, state });
+
+        await postToBackend({
+          action: 'cancelSession',
+          sessionDate: dateStr,
+          state: state,
+          sessions: JSON.stringify([])
+        });
+      } else {
+        const primary = safeRemaining[0];
+        const updatedConfig = {
+          sessions: safeRemaining,
+          organiserName: primary.organiserName || 'Surbhi Tyagi',
+          sessionName: primary.sessionName || 'CPD Session',
+          sessionTime: primary.sessionTime || '',
+          tutorialLink: primary.tutorialLink || '',
+          slotStatus: primary.slotStatus || 'SCHEDULE',
+          teachersPresent: primary.teachersPresent || '',
+          state: state
+        };
+
+        setAdminSessionConfigs(prev => {
+          const next = { ...prev, [stKey]: updatedConfig };
+          delete next[dateStr];
+          localStorage.setItem('cpd_admin_session_configs', JSON.stringify(next));
+          return next;
+        });
+
+        broadcastLiveSync({ action: 'config_saved', dateStr, config: updatedConfig });
+
+        await postToBackend({
+          action: 'saveSessionConfig',
+          sessionDate: dateStr,
+          state: state,
+          sessions: JSON.stringify(safeRemaining),
+          organiserName: updatedConfig.organiserName,
+          sessionName: updatedConfig.sessionName,
+          sessionTime: updatedConfig.sessionTime,
+          tutorialLink: updatedConfig.tutorialLink,
+          slotStatus: updatedConfig.slotStatus,
+          teachersPresent: updatedConfig.teachersPresent
+        });
+      }
+
+      showToast(
+        `Cancelled "${cancelledSessionName || 'CPD Session'}" on ${dateStr} (${STATE_LABELS[state] || state}) — removed from calendar & Google Sheet.`
+      );
+    } finally {
+      isSavingRef.current = false;
+    }
+
+    loadData();
+  };
+
   const handleSaveBulkConfigs = async (bulkData, onProgress) => {
     const { targetDates, state, sessions, conflictMode, year: targetY, month: targetM, weekdays } = bulkData;
     if (!Array.isArray(targetDates) || targetDates.length === 0) return;
@@ -584,6 +653,7 @@ export default function AdminPage() {
           onClose={() => setConfigModal(null)}
           onSave={handleSaveConfig}
           onSaveBulk={handleSaveBulkConfigs}
+          onCancelSession={handleCancelSession}
         />
       )}
 

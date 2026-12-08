@@ -153,6 +153,7 @@ function doPost(e) {
       }
 
       let sessionsToSave = [];
+      let hasExplicitSessionsArray = false;
 
       // Try parsing sessions JSON array from frontend
       const sessionsStr = safeString(payload.sessions);
@@ -161,12 +162,13 @@ function doPost(e) {
           const parsed = JSON.parse(sessionsStr);
           if (Array.isArray(parsed)) {
             sessionsToSave = parsed;
+            hasExplicitSessionsArray = true;
           }
         } catch (e) {}
       }
 
-      // Fallback: single session from legacy fields
-      if (sessionsToSave.length === 0) {
+      // Fallback: single session from legacy fields (only when no explicit sessions array was sent)
+      if (!hasExplicitSessionsArray && sessionsToSave.length === 0) {
         sessionsToSave.push({
           organiserName: safeString(payload.organiserName) || 'Surbhi Tyagi',
           sessionName: safeString(payload.sessionName) || 'CPD Session',
@@ -182,6 +184,34 @@ function doPost(e) {
       return ContentService.createTextOutput(JSON.stringify({
         status: 'success',
         message: 'Admin session configuration saved for ' + state + ' on ' + dateStr + ' (' + sessionsToSave.length + ' session(s))'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    // 1b. Admin Cancelling a Session (removes session & cleans up sheet row)
+    // ─────────────────────────────────────────────────────────────
+    if (action === 'cancelSession') {
+      const dateStr = safeString(payload.sessionDate);
+      if (!dateStr) {
+        throw new Error('Missing session date');
+      }
+
+      let remainingSessions = [];
+      const sessionsStr = safeString(payload.sessions || payload.remainingSessions);
+      if (sessionsStr) {
+        try {
+          const parsed = JSON.parse(sessionsStr);
+          if (Array.isArray(parsed)) {
+            remainingSessions = parsed;
+          }
+        } catch (e) {}
+      }
+
+      saveAdminSessionsToSheet(dateStr, remainingSessions, state);
+
+      return ContentService.createTextOutput(JSON.stringify({
+        status: 'success',
+        message: 'Session cancelled for ' + state + ' on ' + dateStr + ' (' + remainingSessions.length + ' session(s) remaining)'
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -478,38 +508,38 @@ function fetchAdminSessionsMap() {
 }
 
 /**
- * Save multiple sessions for a given date+state.
+ * Save multiple sessions for a given date+state (or clear all if sessionsArray is empty).
  * Strategy:
- *   1. Delete all existing rows for this state+date
- *   2. Append one new row per session
+ *   1. Clear all existing cells for this state+date
+ *   2. Write one row per remaining session (if any)
+ *   3. Compact this state's 8-column block and physically delete completely empty rows
  */
 function saveAdminSessionsToSheet(dateStr, sessionsArray, state) {
   const sheet = setupAdminSessionsLayout();
   const st = (state || 'CR').toUpperCase();
   const colOffset = STATE_COL_OFFSETS[st] || 1;
   const timestamp = new Date();
+  const safeSessions = Array.isArray(sessionsArray) ? sessionsArray : [];
 
-  // Step 1: Find and clear all existing rows for this state+date (scan bottom-up to avoid index shifts)
+  // Step 1: Find and clear all existing rows for this state+date
   const data = sheet.getDataRange().getValues();
-  const rowsToDelete = [];
+  const clearedRows = [];
 
   for (let r = 2; r < data.length; r++) {
-    let rDate = data[r][colOffset]; // 0-indexed: colOffset is 1-indexed, data is 0-indexed → col index = colOffset (date col = offset+1 in 1-indexed = colOffset in 0-indexed)
+    let rDate = data[r][colOffset]; // 0-indexed: date col = colOffset (1-indexed colOffset + 1)
     if (rDate) {
       rDate = formatDateISO(rDate);
       if (rDate && rDate.substring(0, 10) === dateStr) {
-        // Clear this state's columns in this row (don't delete the row — other states may use it)
-        for (let c = 0; c < COLS_PER_STATE; c++) {
-          sheet.getRange(r + 1, colOffset + c).setValue('');
-        }
-        rowsToDelete.push(r + 1); // track for potential reuse
+        // Clear this state's 8 columns in this row (don't delete the whole row yet — other states may use it)
+        sheet.getRange(r + 1, colOffset, 1, COLS_PER_STATE).clearContent();
+        clearedRows.push(r + 1);
       }
     }
   }
 
-  // Step 2: Write each session into its own row
-  for (let i = 0; i < sessionsArray.length; i++) {
-    const sess = sessionsArray[i];
+  // Step 2: Write each remaining session into its own row
+  for (let i = 0; i < safeSessions.length; i++) {
+    const sess = safeSessions[i];
     const sOrg    = safeString(sess.organiserName) || 'Surbhi Tyagi';
     const sName   = safeString(sess.sessionName) || 'CPD Session';
     const sTime   = safeString(sess.sessionTime) || '';
@@ -520,8 +550,8 @@ function saveAdminSessionsToSheet(dateStr, sessionsArray, state) {
     let targetRow = -1;
 
     // Reuse a previously cleared row if available
-    if (i < rowsToDelete.length) {
-      targetRow = rowsToDelete[i];
+    if (i < clearedRows.length) {
+      targetRow = clearedRows[i];
     } else {
       // Find next empty row for this state
       const freshData = sheet.getDataRange().getValues();
@@ -539,18 +569,63 @@ function saveAdminSessionsToSheet(dateStr, sessionsArray, state) {
     }
 
     // Write 8 columns: Timestamp | Date | Organiser Name | Name | Time | Link | Status | Teachers
+    sheet.getRange(targetRow, colOffset, 1, COLS_PER_STATE).setValues([[
+      timestamp, dateStr, sOrg, sName, sTime, sLink, sStatus, sTeach
+    ]]);
+  }
 
-    sheet.getRange(targetRow, colOffset).setValue(timestamp);
-    sheet.getRange(targetRow, colOffset + 1).setValue(dateStr);
-    sheet.getRange(targetRow, colOffset + 2).setValue(sOrg);
-    sheet.getRange(targetRow, colOffset + 3).setValue(sName);
-    sheet.getRange(targetRow, colOffset + 4).setValue(sTime);
-    sheet.getRange(targetRow, colOffset + 5).setValue(sLink);
-    sheet.getRange(targetRow, colOffset + 6).setValue(sStatus);
-    sheet.getRange(targetRow, colOffset + 7).setValue(sTeach);
+  // Step 3: If sessions were removed/cancelled, compact this state's columns and delete any fully empty rows
+  if (clearedRows.length > safeSessions.length) {
+    compactStateColumnsAndPruneEmptyRows(sheet, colOffset);
   }
 
   formatSheetColumns(sheet, TOTAL_ADMIN_COLS);
+}
+
+/**
+ * Shifts non-empty entries in a state's 8-column block upward so there are no blank gaps,
+ * then deletes any rows (Row 3+) that are completely empty across all states.
+ */
+function compactStateColumnsAndPruneEmptyRows(sheet, colOffset) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 3) return;
+
+  const numDataRows = lastRow - 2;
+  const stateRange = sheet.getRange(3, colOffset, numDataRows, COLS_PER_STATE);
+  const stateValues = stateRange.getValues();
+
+  const nonEmptyRows = [];
+  for (let i = 0; i < stateValues.length; i++) {
+    const row = stateValues[i];
+    const hasContent = row.some(cell => cell !== '' && cell !== null && cell !== undefined);
+    if (hasContent) {
+      nonEmptyRows.push(row);
+    }
+  }
+
+  // Build compacted block with empty trailing rows for this state only
+  const compacted = [];
+  for (let i = 0; i < numDataRows; i++) {
+    if (i < nonEmptyRows.length) {
+      compacted.push(nonEmptyRows[i]);
+    } else {
+      compacted.push(['', '', '', '', '', '', '', '']);
+    }
+  }
+  stateRange.setValues(compacted);
+
+  // Scan bottom-up and physically delete any row (Row 3+) that is completely empty across all 6 states
+  const allData = sheet.getRange(3, 1, numDataRows, TOTAL_ADMIN_COLS).getValues();
+  for (let r = allData.length - 1; r >= 0; r--) {
+    const isCompletelyEmpty = allData[r].every(cell => cell === '' || cell === null || cell === undefined);
+    if (isCompletelyEmpty) {
+      try {
+        sheet.deleteRow(r + 3);
+      } catch (e) {
+        Logger.log('Row prune note at row ' + (r + 3) + ': ' + e.toString());
+      }
+    }
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════
